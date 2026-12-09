@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: merugu-hms-postgres
+    environment:
+      POSTGRES_DB: merugu_hms
+      POSTGRES_USER: merugu
+      POSTGRES_PASSWORD: merugu_dev_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - merugu_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U merugu -d merugu_hms"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend-spring
+    container_name: merugu-hms-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/merugu_hms
+      DATABASE_USER: merugu
+      DATABASE_PASSWORD: merugu_dev_password
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:1420
+    ports:
+      - "8080:8080"
+
+volumes:
+  merugu_pgdata:

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Merugu AURA HMS",
+  "version": "1.0.0",
+  "identifier": "com.meruguglobal.aura.hms",
+  "build": {
+    "beforeDevCommand": "npm --prefix ../web-nextjs run dev",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "npm --prefix ../web-nextjs run build",
+    "frontendDist": "../web-nextjs/out"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Merugu Global — AURA Hospital Cloud",
+        "width": 1366,
+        "height": 860,
+        "minWidth": 1024,
+        "minHeight": 700,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' https: http://localhost:8080; img-src 'self' data: https:; style-src 'self' 'unsafe-inline';"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all"
+  }
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>AURA HMS</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.meruguglobal.aura.hms</string>
+    <key>NSCameraUsageDescription</key>
+    <string>AURA HMS uses the camera to scan patient ABHA QR codes and capture clinical documents.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Use Face ID to protect clinical access to AURA HMS.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <false/>
+    </dict>
+</dict>
+</plist>

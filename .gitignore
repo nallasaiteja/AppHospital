@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.env
+.env.local
+.env*.local
+backend-spring/build/
+backend-spring/.gradle/
+mobile-kmp/build/
+mobile-kmp/.gradle/
+desktop-tauri/src-tauri/target/
+infra-aws/.terraform/
+infra-aws/*.tfstate*
