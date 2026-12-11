@@ -729,3 +729,52 @@ a[class*="from-cyan-500/20"][class*="to-blue-500/20"]:hover {
   border-color: #93c5fd !important;
   color: #1e40af !important;
 }
+
+/* =============================================================================
+   MERUGU_GLOBAL_RESPONSIVE_POLISH - Phone, Tablet & Desktop Safeguards
+   ============================================================================= */
+html, body {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+img, svg, video, canvas {
+  max-width: 100%;
+}
+
+/* Mobile Phones (< 640px): Prevent modal/card/table overflow & improve tap comfort */
+@media (max-width: 639px) {
+  /* Modals always fit comfortably inside mobile viewport with smooth internal scroll */
+  .fixed.inset-0 > div[class*="rounded-"] {
+    max-width: calc(100vw - 1.5rem) !important;
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+
+  /* Prevent long headings or numbers from breaking mobile layout */
+  h1, h2, h3 {
+    overflow-wrap: break-word;
+    word-break: break-word;
+  }
+
+  /* Smooth touch-scrollable tables without cramping columns */
+  table th,
+  table td {
+    white-space: nowrap;
+  }
+
+  /* Keep primary form inputs and buttons comfortably tappable */
+  button:not([class*="p-1"]):not([class*="h-6"]):not([class*="h-7"]),
+  input:not([type="checkbox"]):not([type="radio"]),
+  select {
+    min-height: 40px;
+  }
+}
+
+/* Tablets (640px - 1023px): Balanced spacing and readable tables */
+@media (min-width: 640px) and (max-width: 1023px) {
+  main {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+}
