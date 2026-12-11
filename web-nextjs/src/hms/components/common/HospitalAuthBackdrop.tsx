@@ -21,7 +21,7 @@ export const HospitalAuthBackdrop: React.FC<HospitalAuthBackdropProps> = ({
 
   return (
     <div
-      className="min-h-dvh text-slate-800 flex flex-col justify-center items-center px-4 py-8 sm:py-12 relative overflow-hidden"
+      className="min-h-dvh text-slate-800 flex flex-col justify-center items-center px-5 py-4 sm:py-8 relative overflow-hidden"
       style={{
         background:
           accent === 'teal'
@@ -74,12 +74,12 @@ export const HospitalAuthBackdrop: React.FC<HospitalAuthBackdropProps> = ({
             'radial-gradient(circle at 60% 60%, rgba(59,130,246,0.34), rgba(6,182,212,0.10) 68%, transparent)',
         }}
       />
-      <div className="hidden sm:block absolute top-12 left-10 w-36 h-36 rounded-full border border-cyan-300/40 bg-white/25 backdrop-blur-xs shadow-inner pointer-events-none" />
-      <div className="hidden sm:block absolute bottom-12 right-12 w-44 h-44 rounded-full border border-blue-300/35 bg-white/25 backdrop-blur-xs shadow-inner pointer-events-none" />
+      <div className="absolute top-6 left-4 sm:top-12 sm:left-10 w-20 h-20 sm:w-36 sm:h-36 rounded-full border border-cyan-300/45 bg-white/25 backdrop-blur-xs shadow-inner pointer-events-none" />
+      <div className="absolute bottom-6 right-4 sm:bottom-12 sm:right-12 w-24 h-24 sm:w-44 sm:h-44 rounded-full border border-blue-300/40 bg-white/25 backdrop-blur-xs shadow-inner pointer-events-none" />
 
       {/* 1A Layer: Glowing Animated Clinical ECG Heartbeat Wave */}
       <svg
-        className="absolute inset-x-0 top-1/2 -translate-y-1/2 w-full h-36 opacity-35 pointer-events-none"
+        className="absolute inset-x-0 top-[14%] sm:top-1/2 sm:-translate-y-1/2 w-full h-24 sm:h-36 opacity-45 sm:opacity-35 pointer-events-none"
         viewBox="0 0 1200 120"
         preserveAspectRatio="none"
         aria-hidden="true"
@@ -104,7 +104,7 @@ export const HospitalAuthBackdrop: React.FC<HospitalAuthBackdropProps> = ({
         />
       </svg>
 
-      <div className="w-full max-w-[440px] relative z-10">{children}</div>
+      <div className="w-full max-w-[365px] sm:max-w-[420px] relative z-10">{children}</div>
     </div>
   );
 };

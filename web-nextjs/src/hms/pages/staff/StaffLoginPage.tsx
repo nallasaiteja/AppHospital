@@ -182,16 +182,16 @@ export const StaffLoginPage: React.FC = () => {
     <HospitalAuthBackdrop accent="cyan">
 
         {/* Merugu Hospital Cloud SaaS Brand Header */}
-        <div className="flex items-center justify-between gap-3 mb-6">
+        <div className="flex items-center justify-between gap-2 mb-3.5 sm:mb-5">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 via-cyan-600 to-blue-700 !text-white flex items-center justify-center font-black text-xl shadow-md shadow-cyan-600/25 shrink-0">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-cyan-500 via-cyan-600 to-blue-700 !text-white flex items-center justify-center font-black text-lg sm:text-xl shadow-md shadow-cyan-600/25 shrink-0">
               M
             </div>
             <div className="min-w-0">
-              <div className="text-xl font-extrabold tracking-tight text-slate-900 leading-none">
+              <div className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 leading-none">
                 Merugu
               </div>
-              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-cyan-700 mt-1">
+              <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-cyan-700 mt-0.5 sm:mt-1">
                 HOSPITAL CLOUD SAAS
               </div>
             </div>
@@ -199,9 +199,9 @@ export const StaffLoginPage: React.FC = () => {
           <LanguageSelector variant="compact" />
         </div>
 
-        <div className="rounded-3xl bg-white/92 backdrop-blur-xl border border-white/80 ring-1 ring-slate-200/80 shadow-2xl shadow-cyan-900/10 overflow-hidden"><div className="h-1.5 w-full bg-gradient-to-r from-cyan-500 via-cyan-600 to-blue-600" /><div className="p-6 sm:p-8">
+        <div className="rounded-3xl bg-white/92 backdrop-blur-xl border border-white/80 ring-1 ring-slate-200/80 shadow-2xl shadow-cyan-900/10 overflow-hidden"><div className="h-1.5 w-full bg-gradient-to-r from-cyan-500 via-cyan-600 to-blue-600" /><div className="p-4 sm:p-7">
           {/* Portal Switcher: Staff vs Patient */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-6">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-4 sm:mb-5">
             <div className="py-2 px-3 rounded-lg bg-white text-slate-900 font-bold text-xs text-center shadow-xs">
               Hospital Staff Portal
             </div>
@@ -213,15 +213,15 @@ export const StaffLoginPage: React.FC = () => {
             </Link>
           </div>
 
-          <div className="text-center mb-6">
-            <div className="w-12 h-12 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-700 flex items-center justify-center mx-auto mb-4 shadow-sm">
+          <div className="text-center mb-3.5 sm:mb-5">
+            <div className="hidden sm:flex w-11 h-11 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-700 items-center justify-center mx-auto mb-3 shadow-sm">
               <Hospital className="w-6 h-6" />
             </div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-50 border border-cyan-200 text-[11px] font-semibold text-cyan-800 mb-2">
               <ShieldAlert className="w-3.5 h-3.5 text-cyan-600" />
               <span>{t('auth.staffGateway', 'Multi-Hospital Staff Gateway')}</span>
             </div>
-            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">{t('auth.login', 'Staff Authentication')}</h2>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">{t('auth.login', 'Staff Authentication')}</h2>
             <p className="text-xs text-slate-500 mt-1">
               {t('auth.staffSpecialist', 'Sign in with your hospital staff email â€” your workspace automatically routes to your assigned hospital(s)')}
             </p>
@@ -234,7 +234,7 @@ export const StaffLoginPage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleStaffLogin} className="space-y-4">
+          <form onSubmit={handleStaffLogin} className="space-y-3 sm:space-y-4">
             <div>
               <label htmlFor="staff-login-email" className="block text-xs font-semibold text-slate-700 mb-1">
                 {t('auth.staffEmail', 'Official Staff Email')}
@@ -292,7 +292,7 @@ export const StaffLoginPage: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700 disabled:opacity-50 text-white font-semibold text-sm transition flex items-center justify-center gap-2 shadow-md shadow-cyan-600/20 mt-6"
+              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700 disabled:opacity-50 text-white font-semibold text-sm transition flex items-center justify-center gap-2 shadow-md shadow-cyan-600/20 mt-3 sm:mt-5"
             >
               {loading ? (
                 <>
@@ -321,7 +321,7 @@ export const StaffLoginPage: React.FC = () => {
           </div>
         </div>
         </div>
-        <div className="mt-5 text-center text-[11px] font-medium text-slate-500">
+        <div className="mt-3 sm:mt-4 text-center text-[10px] sm:text-[11px] font-medium text-slate-500">
           256-bit Encrypted &bull; Multi-Tenant PostgreSQL RLS &bull; ABDM v3 Ready
         </div>
 

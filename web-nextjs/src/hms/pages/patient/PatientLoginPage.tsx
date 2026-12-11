@@ -102,13 +102,13 @@ export const PatientLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden">
+    <div className="min-h-dvh text-slate-800 flex flex-col justify-center items-center px-5 py-4 sm:py-8 relative overflow-hidden">
       {/* Background glow */}
       <ClinicalAuthBackdrop variant="patient" />
 
-      <div className="w-full max-w-[440px] relative z-10">
+      <div className="w-full max-w-[365px] sm:max-w-[420px] relative z-10">
         {/* Merugu Hospital Cloud SaaS Brand Header */}
-        <div className="flex items-center justify-between gap-3 mb-6">
+        <div className="flex items-center justify-between gap-2 mb-3.5 sm:mb-5">
           <Link to="/" className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 via-cyan-600 to-blue-700 !text-white flex items-center justify-center font-black text-xl shadow-md shadow-cyan-600/25 shrink-0">
               M
@@ -125,9 +125,9 @@ export const PatientLoginPage: React.FC = () => {
           <LanguageSelector variant="compact" />
         </div>
 
-        <div className="rounded-3xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-2xl shadow-teal-950/10 overflow-hidden"><div className="h-1.5 w-full bg-gradient-to-r from-teal-500 via-cyan-600 to-blue-600" /><div className="p-6 sm:p-8">
+        <div className="rounded-3xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-2xl shadow-teal-950/10 overflow-hidden"><div className="h-1.5 w-full bg-gradient-to-r from-teal-500 via-cyan-600 to-blue-600" /><div className="p-4 sm:p-7">
           {/* Portal Switcher: Staff vs Patient */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-6">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-4 sm:mb-5">
             <Link
               to="/staff/login"
               className="py-2 px-3 rounded-lg text-slate-600 hover:text-slate-900 font-semibold text-xs text-center transition"
@@ -139,11 +139,11 @@ export const PatientLoginPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="text-center mb-8">
-            <div className="w-12 h-12 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center mx-auto mb-4 shadow-sm">
+          <div className="text-center mb-4 sm:mb-6">
+            <div className="hidden sm:flex w-11 h-11 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 items-center justify-center mx-auto mb-3 shadow-sm">
               <UserCheck className="w-6 h-6" />
             </div>
-            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">{t('navigation.patientPortal', 'Patient Portal Login')}</h2>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">{t('navigation.patientPortal', 'Patient Portal Login')}</h2>
             <p className="text-xs text-slate-500 mt-1">
               {t('common.patientPortalDesc', 'Access your medical records, appointment schedules, and digital prescriptions')}
             </p>
@@ -231,7 +231,7 @@ export const PatientLoginPage: React.FC = () => {
             </button>
           </form>
 
-          <div className="mt-8 pt-6 border-t border-slate-200 text-center text-xs text-slate-500">
+          <div className="mt-4 sm:mt-6 pt-3.5 sm:pt-5 border-t border-slate-200 text-center text-xs text-slate-500">
             <span>Don't have a patient account yet? </span>
             <Link to="/patient/register" className="text-teal-700 font-semibold hover:underline">
               Create an account
@@ -239,7 +239,7 @@ export const PatientLoginPage: React.FC = () => {
           </div>
         </div>
         </div>
-        <div className="mt-5 text-center text-[11px] font-medium text-slate-500">
+        <div className="mt-3 sm:mt-4 text-center text-[10px] sm:text-[11px] font-medium text-slate-500">
           256-bit Encrypted &bull; ABHA &amp; ABDM v3 Ready &bull; Merugu Hospital Cloud
         </div>
       </div>
