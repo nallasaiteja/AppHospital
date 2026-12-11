@@ -163,7 +163,7 @@ SELECT
     'AURA-HYD',
     'REG-TS-2026-0001',
     'MULTI_SPECIALTY',
-    'admin@aurahospital.com',
+    'admin@meruguhmis.com',
     '+91 40 2345 6789',
     'Hyderabad',
     'Telangana',

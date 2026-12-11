@@ -157,7 +157,7 @@ export const StaffLayout: React.FC = () => {
       role === 'DOCTOR' ||
       role === 'MEDICAL_DIRECTOR' ||
       staffProfile?.employee_id === 'EMP-MDR-001' ||
-      userProfile?.email === 'medical.director@aurahospital.com'
+      userProfile?.email === 'medical.director@meruguhmis.com'
     ) {
       if (
         !location.pathname.startsWith('/staff/doctor-workspace') &&
@@ -597,7 +597,7 @@ export const StaffLayout: React.FC = () => {
   } else if (
     role === 'MEDICAL_DIRECTOR' ||
     staffProfile?.employee_id === 'EMP-MDR-001' ||
-    userProfile?.email === 'medical.director@aurahospital.com'
+    userProfile?.email === 'medical.director@meruguhmis.com'
   ) {
     visibleNavGroups = [medicalDirectorNavGroup];
   } else if (role === 'BRANCH_MANAGER') {
@@ -693,7 +693,7 @@ export const StaffLayout: React.FC = () => {
                 ? '/staff/branch-manager'
                 : role === 'HOSPITAL_ADMIN'
                   ? '/staff/reports?tab=FINANCE'
-                  : role === 'DOCTOR' || role === 'MEDICAL_DIRECTOR' || staffProfile?.employee_id === 'EMP-MDR-001' || userProfile?.email === 'medical.director@aurahospital.com'
+                  : role === 'DOCTOR' || role === 'MEDICAL_DIRECTOR' || staffProfile?.employee_id === 'EMP-MDR-001' || userProfile?.email === 'medical.director@meruguhmis.com'
                     ? '/staff/doctor-workspace'
                     : role === 'NURSE'
                       ? '/staff/nurse-workspace?tab=patients'
@@ -1091,7 +1091,7 @@ export const StaffLayout: React.FC = () => {
                 ? '/staff/branch-manager'
                 : role === 'HOSPITAL_ADMIN'
                   ? '/staff/reports?tab=FINANCE'
-                  : role === 'DOCTOR' || role === 'MEDICAL_DIRECTOR' || staffProfile?.employee_id === 'EMP-MDR-001' || userProfile?.email === 'medical.director@aurahospital.com'
+                  : role === 'DOCTOR' || role === 'MEDICAL_DIRECTOR' || staffProfile?.employee_id === 'EMP-MDR-001' || userProfile?.email === 'medical.director@meruguhmis.com'
                     ? '/staff/doctor-workspace'
                     : role === 'NURSE'
                       ? '/staff/nurse-workspace?tab=patients'

@@ -34,7 +34,7 @@ docker compose up --build
 
 ### Seeded Local Dev Credentials
 - **Platform Super Admin:** `platform.admin@meruguglobal.com` / `MeruguAdmin@123`
-- **AURA Hospital Super Admin:** `admin@aurahospital.com` / `HospitalDemo@123`
+- **AURA Hospital Super Admin:** `admin@meruguhmis.com` / `HospitalDemo@123`
 
 ## Phased 27-Module Rollout Plan
 - **Phase 1 (Done):** Multi-tenant PostgreSQL + RLS, 22-role RBAC, JWT Auth & Hospital Switching, SaaS Plans & Demo Requests, Next.js Web Shell, AWS Terraform.
