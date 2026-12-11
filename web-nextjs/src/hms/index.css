@@ -778,3 +778,12 @@ img, svg, video, canvas {
     padding-right: 1.25rem;
   }
 }
+
+@keyframes meruguEcgDraw {
+  0% { stroke-dashoffset: 1400; }
+  100% { stroke-dashoffset: 0; }
+}
+.merugu-ecg-wave {
+  stroke-dasharray: 1400;
+  animation: meruguEcgDraw 6s linear infinite;
+}

@@ -7,6 +7,8 @@ import { Modal } from '../../components/common/Modal';
 import { parseApiError } from '../../utils/errorHandler';
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../../components/common/LanguageSelector';
+import { ClinicalAuthBackdrop } from '../../components/common/ClinicalAuthBackdrop';
+import { HospitalAuthBackdrop } from '../../components/common/HospitalAuthBackdrop';
 
 export const PatientLoginPage: React.FC = () => {
   const { t } = useTranslation();
@@ -102,8 +104,7 @@ export const PatientLoginPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden">
       {/* Background glow */}
-      <div className="absolute -top-24 -right-24 w-96 h-96 bg-teal-200/40 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-cyan-200/40 rounded-full blur-3xl pointer-events-none" />
+      <ClinicalAuthBackdrop variant="patient" />
 
       <div className="w-full max-w-[440px] relative z-10">
         {/* Merugu Hospital Cloud SaaS Brand Header */}
@@ -124,7 +125,7 @@ export const PatientLoginPage: React.FC = () => {
           <LanguageSelector variant="compact" />
         </div>
 
-        <div className="p-6 sm:p-8 rounded-3xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-2xl shadow-slate-900/5">
+        <div className="rounded-3xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-2xl shadow-teal-950/10 overflow-hidden"><div className="h-1.5 w-full bg-gradient-to-r from-teal-500 via-cyan-600 to-blue-600" /><div className="p-6 sm:p-8">
           {/* Portal Switcher: Staff vs Patient */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-6">
             <Link
@@ -236,6 +237,10 @@ export const PatientLoginPage: React.FC = () => {
               Create an account
             </Link>
           </div>
+        </div>
+        </div>
+        <div className="mt-5 text-center text-[11px] font-medium text-slate-500">
+          256-bit Encrypted &bull; ABHA &amp; ABDM v3 Ready &bull; Merugu Hospital Cloud
         </div>
       </div>
 

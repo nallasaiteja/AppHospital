@@ -7,6 +7,8 @@ import { Modal } from '../../components/common/Modal';
 import { parseApiError } from '../../utils/errorHandler';
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../../components/common/LanguageSelector';
+import { ClinicalAuthBackdrop } from '../../components/common/ClinicalAuthBackdrop';
+import { HospitalAuthBackdrop } from '../../components/common/HospitalAuthBackdrop';
 
 export const StaffLoginPage: React.FC = () => {
   const { t } = useTranslation();
@@ -177,12 +179,8 @@ export const StaffLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-dvh bg-gradient-to-br from-slate-50 via-cyan-50/40 to-blue-50/50 text-slate-800 flex flex-col justify-center items-center px-4 py-8 sm:py-12 relative overflow-hidden">
-      {/* Subtle Healthcare Cloud Ambient Glows */}
-      <div className="absolute -top-24 -right-24 w-96 h-96 bg-cyan-200/40 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-blue-200/40 rounded-full blur-3xl pointer-events-none" />
+    <HospitalAuthBackdrop accent="cyan">
 
-      <div className="w-full max-w-[440px] relative z-10">
         {/* Merugu Hospital Cloud SaaS Brand Header */}
         <div className="flex items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-3 min-w-0">
@@ -201,7 +199,7 @@ export const StaffLoginPage: React.FC = () => {
           <LanguageSelector variant="compact" />
         </div>
 
-        <div className="p-6 sm:p-8 rounded-3xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-2xl shadow-slate-900/5">
+        <div className="rounded-3xl bg-white/92 backdrop-blur-xl border border-white/80 ring-1 ring-slate-200/80 shadow-2xl shadow-cyan-900/10 overflow-hidden"><div className="h-1.5 w-full bg-gradient-to-r from-cyan-500 via-cyan-600 to-blue-600" /><div className="p-6 sm:p-8">
           {/* Portal Switcher: Staff vs Patient */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-6">
             <div className="py-2 px-3 rounded-lg bg-white text-slate-900 font-bold text-xs text-center shadow-xs">
@@ -285,7 +283,7 @@ export const StaffLoginPage: React.FC = () => {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                  placeholder="Enter your password"
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-500/15 transition"
                 />
               </div>
@@ -322,7 +320,10 @@ export const StaffLoginPage: React.FC = () => {
             </div>
           </div>
         </div>
-      </div>
+        </div>
+        <div className="mt-5 text-center text-[11px] font-medium text-slate-500">
+          256-bit Encrypted &bull; Multi-Tenant PostgreSQL RLS &bull; ABDM v3 Ready
+        </div>
 
       {/* Password Recovery Modal */}
       {isRecoveryOpen && (
@@ -404,6 +405,6 @@ export const StaffLoginPage: React.FC = () => {
           )}
         </Modal>
       )}
-    </div>
+    </HospitalAuthBackdrop>
   );
 };
