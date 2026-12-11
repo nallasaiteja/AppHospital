@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Building2, CheckCircle2, ShieldCheck, ArrowLeft, Layers } from 'lucide-react';
 import { platformService } from '../../services/platformService';
+import { useAuth } from '../../context/AuthContext';
 
 const AVAILABLE_MODULES = [
   'OPD', 'IPD', 'EMERGENCY', 'PHARMACY', 'LAB', 'RADIOLOGY',
@@ -9,6 +10,14 @@ const AVAILABLE_MODULES = [
 ];
 
 export const HospitalRegisterPage: React.FC = () => {
+  const { userProfile, role, isPlatformSuperAdmin } = useAuth();
+  const backPath = isPlatformSuperAdmin
+    ? '/platform-admin'
+    : role === 'SUPER_ADMIN' || role === 'BRANCH_MANAGER'
+      ? '/staff/branch-manager'
+      : userProfile && role !== 'PATIENT'
+        ? '/staff/dashboard'
+        : '/';
   const [plans, setPlans] = useState<any[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,12 +86,14 @@ export const HospitalRegisterPage: React.FC = () => {
             <p><strong>Status:</strong> <span className="text-amber-700 font-bold">PENDING PLATFORM REVIEW</span></p>
           </div>
           <div className="pt-2 flex justify-center gap-3">
-            <Link to="/" className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-              Back to Home
+            <Link to={backPath} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              Back to Portal
             </Link>
-            <Link to="/staff/login" className="px-4 py-2 rounded-xl bg-cyan-600 text-white text-xs font-semibold hover:bg-cyan-700">
-              Go to Login
-            </Link>
+            {!userProfile && (
+              <Link to="/staff/login" className="px-4 py-2 rounded-xl bg-cyan-600 text-white text-xs font-semibold hover:bg-cyan-700">
+                Go to Login
+              </Link>
+            )}
           </div>
         </div>
       </div>
@@ -93,7 +104,7 @@ export const HospitalRegisterPage: React.FC = () => {
     <div className="min-h-screen bg-slate-50 py-10 px-4">
       <div className="max-w-3xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
-          <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-cyan-700">
+          <Link to={backPath} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-cyan-700">
             <ArrowLeft className="w-4 h-4" /> Back to Portal
           </Link>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-50 text-cyan-800 border border-cyan-200 text-xs font-semibold">

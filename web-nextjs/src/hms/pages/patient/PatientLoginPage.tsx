@@ -8,6 +8,7 @@ import { parseApiError } from '../../utils/errorHandler';
 import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../../components/common/LanguageSelector';
 import { ClinicalAuthBackdrop } from '../../components/common/ClinicalAuthBackdrop';
+import { LiveEcgStrip } from '../../components/common/LiveEcgStrip';
 import { HospitalAuthBackdrop } from '../../components/common/HospitalAuthBackdrop';
 
 export const PatientLoginPage: React.FC = () => {
@@ -108,7 +109,7 @@ export const PatientLoginPage: React.FC = () => {
 
       <div className="w-full max-w-[365px] sm:max-w-[420px] relative z-10">
         {/* Merugu Hospital Cloud SaaS Brand Header */}
-        <div className="flex items-center justify-between gap-2 mb-3.5 sm:mb-5">
+        <div className="flex items-center justify-between gap-2 mb-0.5 sm:mb-1">
           <Link to="/" className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 via-cyan-600 to-blue-700 !text-white flex items-center justify-center font-black text-xl shadow-md shadow-cyan-600/25 shrink-0">
               M
@@ -124,17 +125,18 @@ export const PatientLoginPage: React.FC = () => {
           </Link>
           <LanguageSelector variant="compact" />
         </div>
+        <LiveEcgStrip accent="teal" />
 
         <div className="rounded-3xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-2xl shadow-teal-950/10 overflow-hidden"><div className="h-1.5 w-full bg-gradient-to-r from-teal-500 via-cyan-600 to-blue-600" /><div className="p-4 sm:p-7">
           {/* Portal Switcher: Staff vs Patient */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-4 sm:mb-5">
             <Link
               to="/staff/login"
-              className="py-2 px-3 rounded-lg text-slate-600 hover:text-slate-900 font-semibold text-xs text-center transition"
+              className="py-2 px-2 rounded-lg text-slate-600 hover:text-slate-900 font-semibold text-[11px] sm:text-xs text-center transition whitespace-nowrap"
             >
               Hospital Staff Portal
             </Link>
-            <div className="py-2 px-3 rounded-lg bg-white text-slate-900 font-bold text-xs text-center shadow-xs">
+            <div className="py-2 px-2 rounded-lg bg-white text-slate-900 font-bold text-[11px] sm:text-xs text-center shadow-xs whitespace-nowrap">
               Patient Portal
             </div>
           </div>

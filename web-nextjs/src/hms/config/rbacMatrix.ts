@@ -376,6 +376,9 @@ export function canAccessRoute(role: UserRole | null | undefined, pathname: stri
       pathname.startsWith('/staff/lounge-tv')
     );
   }
+  if (pathname.startsWith('/staff/served-hospitals')) {
+    return ['SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN'].includes(role);
+  }
   if (pathname.startsWith('/staff/branch-manager')) {
     return ['BRANCH_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'].includes(role);
   }

@@ -67,6 +67,7 @@ import { MeruguLandingPage } from './pages/saas/MeruguLandingPage';
 import { HospitalPortalPage } from './pages/saas/HospitalPortalPage';
 import { RequestDemoPage } from './pages/saas/RequestDemoPage';
 import { DemoRequestsInboxPage } from './pages/saas/DemoRequestsInboxPage';
+import { ServedHospitalsMetricsPage } from './pages/saas/ServedHospitalsMetricsPage';
 import { AbdmHubPage } from './pages/staff/AbdmHubPage';
 
 const NativeShellBridge: React.FC = () => {
@@ -284,6 +285,7 @@ export const App: React.FC = () => {
               {/* Standalone Voice Language Translation Utility */}
               <Route path="voice-translation" element={<VoiceTranslationPage />} />
               <Route path="lounge-tv" element={<LoungeTVPage isStaffView={true} />} />
+              <Route path="served-hospitals" element={<ServedHospitalsMetricsPage />} />
 
               {/* Default redirect to Dashboard */}
               <Route path="" element={<Navigate to="dashboard" replace />} />

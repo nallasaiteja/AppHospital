@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { LanguageSelector } from '../../components/common/LanguageSelector';
 import { ClinicalAuthBackdrop } from '../../components/common/ClinicalAuthBackdrop';
 import { HospitalAuthBackdrop } from '../../components/common/HospitalAuthBackdrop';
+import { LiveEcgStrip } from '../../components/common/LiveEcgStrip';
 
 export const StaffLoginPage: React.FC = () => {
   const { t } = useTranslation();
@@ -182,7 +183,7 @@ export const StaffLoginPage: React.FC = () => {
     <HospitalAuthBackdrop accent="cyan">
 
         {/* Merugu Hospital Cloud SaaS Brand Header */}
-        <div className="flex items-center justify-between gap-2 mb-3.5 sm:mb-5">
+        <div className="flex items-center justify-between gap-2 mb-0.5 sm:mb-1">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-cyan-500 via-cyan-600 to-blue-700 !text-white flex items-center justify-center font-black text-lg sm:text-xl shadow-md shadow-cyan-600/25 shrink-0">
               M
@@ -198,16 +199,17 @@ export const StaffLoginPage: React.FC = () => {
           </div>
           <LanguageSelector variant="compact" />
         </div>
+        <LiveEcgStrip accent="cyan" />
 
         <div className="rounded-3xl bg-white/92 backdrop-blur-xl border border-white/80 ring-1 ring-slate-200/80 shadow-2xl shadow-cyan-900/10 overflow-hidden"><div className="h-1.5 w-full bg-gradient-to-r from-cyan-500 via-cyan-600 to-blue-600" /><div className="p-4 sm:p-7">
           {/* Portal Switcher: Staff vs Patient */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-4 sm:mb-5">
-            <div className="py-2 px-3 rounded-lg bg-white text-slate-900 font-bold text-xs text-center shadow-xs">
+            <div className="py-2 px-2 rounded-lg bg-white text-slate-900 font-bold text-[11px] sm:text-xs text-center shadow-xs whitespace-nowrap">
               Hospital Staff Portal
             </div>
             <Link
               to="/patient/login"
-              className="py-2 px-3 rounded-lg text-slate-600 hover:text-slate-900 font-semibold text-xs text-center transition"
+              className="py-2 px-2 rounded-lg text-slate-600 hover:text-slate-900 font-semibold text-[11px] sm:text-xs text-center transition whitespace-nowrap"
             >
               Patient Portal
             </Link>
@@ -306,7 +308,7 @@ export const StaffLoginPage: React.FC = () => {
           </form>
 
           <div className="mt-8 pt-6 border-t border-slate-200 text-center space-y-2.5">
-            <p className="text-[11px] text-slate-500 leading-relaxed">
+            <p className="hidden sm:block text-[11px] text-slate-500 leading-relaxed">
               Staff from any registered hospital can sign in above. Multi-hospital doctors and executives will be prompted to select their active hospital after login.
             </p>
             <div className="text-xs text-slate-600">

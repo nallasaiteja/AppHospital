@@ -515,6 +515,12 @@ export const StaffLayout: React.FC = () => {
         icon: ShieldCheck,
       },
       {
+        label: 'Served Hospitals & Usage',
+        translationKey: 'navigation.servedHospitals',
+        path: '/staff/served-hospitals',
+        icon: Layers,
+      },
+      {
         label: 'Demo Requests',
         translationKey: 'navigation.demoRequests',
         path: '/staff/demo-requests',

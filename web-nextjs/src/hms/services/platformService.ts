@@ -15,7 +15,9 @@ export const platformService = {
   updateDemoRequest: (id: string, payload: { status?: string; admin_notes?: string }) =>
     api.patch(`/platform/demo-requests/${id}/`, payload).then((r) => r.data),
 
-  // Platform Super Admin APIs
+  // Platform Super Admin & Super Admin Aggregate Metrics
+  getServedHospitalsMetrics: () =>
+    api.get('/platform/served-hospitals-metrics/').then((r) => r.data),
   getDashboard: () => api.get('/platform/dashboard/').then((r) => r.data),
   getHospitals: (status?: string) =>
     api.get('/platform/hospitals/', { params: status ? { status } : undefined }).then((r) => r.data),
