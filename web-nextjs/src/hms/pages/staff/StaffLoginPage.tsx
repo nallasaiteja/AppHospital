@@ -177,23 +177,31 @@ export const StaffLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden">
-      {/* Background glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-cyan-100/70 rounded-full blur-3xl pointer-events-none" />
+    <div className="min-h-dvh bg-gradient-to-br from-slate-50 via-cyan-50/40 to-blue-50/50 text-slate-800 flex flex-col justify-center items-center px-4 py-8 sm:py-12 relative overflow-hidden">
+      {/* Subtle Healthcare Cloud Ambient Glows */}
+      <div className="absolute -top-24 -right-24 w-96 h-96 bg-cyan-200/40 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-blue-200/40 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="w-full max-w-md relative z-10">
-        <div className="flex items-center justify-between mb-6">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 text-xs text-slate-600 hover:text-slate-900 transition font-medium"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{t('common.back', 'Back to HMS Home')}</span>
-          </Link>
+      <div className="w-full max-w-[440px] relative z-10">
+        {/* Merugu Hospital Cloud SaaS Brand Header */}
+        <div className="flex items-center justify-between gap-3 mb-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 via-cyan-600 to-blue-700 !text-white flex items-center justify-center font-black text-xl shadow-md shadow-cyan-600/25 shrink-0">
+              M
+            </div>
+            <div className="min-w-0">
+              <div className="text-xl font-extrabold tracking-tight text-slate-900 leading-none">
+                Merugu
+              </div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-cyan-700 mt-1">
+                HOSPITAL CLOUD SAAS
+              </div>
+            </div>
+          </div>
           <LanguageSelector variant="compact" />
         </div>
 
-        <div className="p-5 sm:p-8 rounded-2xl bg-white border border-slate-200 shadow-xl">
+        <div className="p-6 sm:p-8 rounded-3xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-2xl shadow-slate-900/5">
           {/* Portal Switcher: Staff vs Patient */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-6">
             <div className="py-2 px-3 rounded-lg bg-white text-slate-900 font-bold text-xs text-center shadow-xs">
@@ -217,7 +225,7 @@ export const StaffLoginPage: React.FC = () => {
             </div>
             <h2 className="text-2xl font-bold text-slate-900 tracking-tight">{t('auth.login', 'Staff Authentication')}</h2>
             <p className="text-xs text-slate-500 mt-1">
-              {t('auth.staffSpecialist', 'Sign in with your hospital staff email — your workspace automatically routes to your assigned hospital(s)')}
+              {t('auth.staffSpecialist', 'Sign in with your hospital staff email â€” your workspace automatically routes to your assigned hospital(s)')}
             </p>
           </div>
 
@@ -277,7 +285,7 @@ export const StaffLoginPage: React.FC = () => {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-500/15 transition"
                 />
               </div>

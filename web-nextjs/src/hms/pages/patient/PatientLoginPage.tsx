@@ -102,21 +102,29 @@ export const PatientLoginPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden">
       {/* Background glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-teal-100/70 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -top-24 -right-24 w-96 h-96 bg-teal-200/40 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-cyan-200/40 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="w-full max-w-md relative z-10">
-        <div className="flex items-center justify-between mb-6">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 text-xs text-slate-600 hover:text-slate-900 transition font-medium"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{t('common.back', 'Back to HMS Home')}</span>
+      <div className="w-full max-w-[440px] relative z-10">
+        {/* Merugu Hospital Cloud SaaS Brand Header */}
+        <div className="flex items-center justify-between gap-3 mb-6">
+          <Link to="/" className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 via-cyan-600 to-blue-700 !text-white flex items-center justify-center font-black text-xl shadow-md shadow-cyan-600/25 shrink-0">
+              M
+            </div>
+            <div className="min-w-0">
+              <div className="text-xl font-extrabold tracking-tight text-slate-900 leading-none">
+                Merugu
+              </div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-cyan-700 mt-1">
+                HOSPITAL CLOUD SAAS
+              </div>
+            </div>
           </Link>
           <LanguageSelector variant="compact" />
         </div>
 
-        <div className="p-5 sm:p-8 rounded-2xl bg-white border border-slate-200 shadow-xl">
+        <div className="p-6 sm:p-8 rounded-3xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-2xl shadow-slate-900/5">
           {/* Portal Switcher: Staff vs Patient */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-6">
             <Link

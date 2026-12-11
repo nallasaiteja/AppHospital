@@ -93,7 +93,8 @@ export const App: React.FC = () => {
           <ErrorBoundary>
             <Routes>
             {/* Public Entry Points */}
-            <Route path="/" element={<MeruguLandingPage />} />
+            <Route path="/" element={<StaffLoginPage />} />
+            <Route path="/about" element={<MeruguLandingPage />} />
             <Route path="/request-demo" element={<RequestDemoPage />} />
             <Route path="/h/:hospitalCode" element={<HospitalPortalPage />} />
             <Route path="/hospital/:hospitalCode" element={<HospitalPortalPage />} />
