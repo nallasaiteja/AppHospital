@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ShieldAlert, Lock, Mail, ArrowLeft, AlertCircle, Loader2, Hospital, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../services/supabase';
 import { authService, rbacService } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../../components/common/Modal';
 import { parseApiError } from '../../utils/errorHandler';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +15,7 @@ import { LiveEcgStrip } from '../../components/common/LiveEcgStrip';
 export const StaffLoginPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { refreshProfile } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -77,8 +79,9 @@ export const StaffLoginPage: React.FC = () => {
         localStorage.removeItem('hms_active_hospital_id');
 
         // Enforce Server-Side Role, Hospital Membership, and Staff Verification
+        // and sync AuthContext immediately before navigating
         try {
-          const profile = await authService.getCurrentUser();
+          const profile = (await refreshProfile()) || (await authService.getCurrentUser());
 
           if (!profile.is_initialized || profile.role === 'PATIENT') {
             await supabase.auth.signOut();

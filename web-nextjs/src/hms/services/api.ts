@@ -33,8 +33,16 @@ import {
   TariffPricePreview,
 } from '../types';
 
+const rawApiBase =
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  'http://localhost:8000/api/v1';
+const API_BASE_URL = rawApiBase.replace(/\/+$/, '').endsWith('/api/v1')
+  ? rawApiBase.replace(/\/+$/, '')
+  : `${rawApiBase.replace(/\/+$/, '')}/api/v1`;
+
 const api = axios.create({
-  baseURL: process.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -1510,7 +1518,7 @@ export const reportsDashboardService = {
 
   getExportUrl: (params: { metric: string; from_date?: string; to_date?: string; branch_id?: string; department_id?: string }) => {
     const query = new URLSearchParams(params as Record<string, string>).toString();
-    const base = process.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
+    const base = API_BASE_URL;
     return `${base}/dashboards-reports/export/?${query}`;
   },
 
