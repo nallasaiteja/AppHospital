@@ -833,7 +833,7 @@ export const ServedHospitalsMetricsPage: React.FC = () => {
                   required
                   value={regForm.admin_email}
                   onChange={(e) => setRegForm({ ...regForm, admin_email: e.target.value })}
-                  placeholder="admin.sunrise@meruguhmis.com"
+                  placeholder="admin@hospitalname.com"
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100"
                 />
               </div>
