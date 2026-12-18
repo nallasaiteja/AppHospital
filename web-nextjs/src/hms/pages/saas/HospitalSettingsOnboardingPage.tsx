@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, CheckCircle2, Save, Settings } from 'lucide-react';
 import { platformService } from '../../services/platformService';
+import { HospitalAccountSecurityCard } from '../../components/common/HospitalAccountSecurityCard';
 
 export const HospitalSettingsOnboardingPage: React.FC = () => {
   const [data, setData] = useState<any>(null);
@@ -85,6 +86,9 @@ export const HospitalSettingsOnboardingPage: React.FC = () => {
           <CheckCircle2 className="w-4 h-4" /> {savedMsg}
         </div>
       )}
+
+      {/* Hospital Identity & Self-Service Change Password */}
+      <HospitalAccountSecurityCard variant="light" />
 
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

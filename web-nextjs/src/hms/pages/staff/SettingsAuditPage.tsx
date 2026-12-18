@@ -24,6 +24,7 @@ import { useBranch } from '../../context/BranchContext';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { AlertBanner } from '../../components/common/AlertBanner';
+import { HospitalAccountSecurityCard } from '../../components/common/HospitalAccountSecurityCard';
 import { parseApiError } from '../../utils/errorHandler';
 
 export const SettingsAuditPage: React.FC = () => {
@@ -161,6 +162,9 @@ export const SettingsAuditPage: React.FC = () => {
 
       {error && <AlertBanner type="error" message={error} onClose={() => setError(null)} onRetry={loadData} />}
       {successMsg && <AlertBanner type="success" message={successMsg} onClose={() => setSuccessMsg(null)} />}
+
+      {/* Hospital Identity & Self-Service Change Password */}
+      <HospitalAccountSecurityCard variant="dark" />
 
       {/* Tabs */}
       <div className="flex border-b border-slate-800 gap-6">

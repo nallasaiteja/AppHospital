@@ -138,6 +138,9 @@ export interface CurrentUserResponse {
   is_platform_super_admin?: boolean;
   permissions?: string[];
   module_permissions?: Record<string, string[]>;
+  allowed_modules?: string[];
+  has_custom_modules?: boolean;
+  default_role_modules?: string[];
   data_scope?: string;
   is_read_only?: boolean;
   memberships?: HospitalMembershipSummary[];
@@ -167,6 +170,23 @@ export const authService = {
         _inFlightMeRequest = null;
       });
     return _inFlightMeRequest;
+  },
+
+  async logoutSession(): Promise<void> {
+    try {
+      await api.post('/auth/logout/');
+    } catch {
+      // Ignore network errors during sign-out cleanup
+    }
+  },
+
+  async changePassword(payload: {
+    current_password: string;
+    new_password: string;
+    confirm_password: string;
+  }): Promise<{ status: string; message: string; supabase_synced?: boolean }> {
+    const res = await api.post('/auth/change-password/', payload);
+    return res.data;
   },
 
   /**
@@ -243,6 +263,8 @@ export const authService = {
     allergies?: string[];
     chronic_conditions?: string[];
     primary_branch_id?: string;
+    referred_by_doctor?: string;
+    referred_by_phone?: string;
   }): Promise<PatientProfile> {
     const res = await api.post<PatientProfile>('/auth/patient/profile-init/', payload);
     return res.data;
@@ -264,8 +286,10 @@ export const authService = {
     medical_license_number?: string;
     qualification?: string;
     consultation_fee?: number;
-  }): Promise<StaffProfile> {
-    const res = await api.post<StaffProfile>('/auth/staff/provision/', payload);
+    password?: string;
+    allowed_modules?: string[] | null;
+  }): Promise<any> {
+    const res = await api.post('/auth/staff/provision/', payload);
     return res.data;
   },
 
@@ -305,21 +329,41 @@ export const rbacService = {
   /**
    * Fetch users list for administrator user management table.
    */
-  async getUsers(params?: { search?: string; role?: string; is_active?: boolean }): Promise<any[]> {
+  async getUsers(params?: { search?: string; role?: string; is_active?: boolean; hospital_id?: string }): Promise<any[]> {
     const res = await api.get('/auth/users/', { params });
     return res.data;
   },
 
   /**
-   * Update a user's role, status, branch, or department.
+   * Update a user's info, role, status, branch, department, or custom module permissions.
    */
   async updateUser(userId: string, payload: {
+    first_name?: string;
+    last_name?: string;
+    phone_number?: string;
+    designation?: string;
     role?: string;
     is_active?: boolean;
+    staff_status?: 'ACTIVE' | 'ON_LEAVE' | 'SUSPENDED' | 'RESIGNED';
     branch_id?: string;
-    department_id?: string;
+    department_id?: string | null;
+    allowed_modules?: string[] | null;
   }): Promise<any> {
     const res = await api.patch(`/auth/users/${userId}/`, payload);
+    return res.data;
+  },
+
+  /**
+   * Reset an employee's login password (Hospital Admin for own hospital, or Super Admin).
+   */
+  async resetUserPassword(userId: string, newPassword?: string): Promise<{
+    status: string;
+    email: string;
+    full_name: string;
+    new_password: string;
+    supabase_synced: boolean;
+  }> {
+    const res = await api.post(`/auth/users/${userId}/reset-password/`, newPassword ? { new_password: newPassword } : {});
     return res.data;
   },
 

@@ -13,8 +13,10 @@ export const HospitalRegisterPage: React.FC = () => {
   const { userProfile, role, isPlatformSuperAdmin } = useAuth();
   const backPath = isPlatformSuperAdmin
     ? '/platform-admin'
-    : role === 'SUPER_ADMIN' || role === 'BRANCH_MANAGER'
-      ? '/staff/branch-manager'
+    : role === 'SUPER_ADMIN'
+      ? '/staff/served-hospitals'
+      : role === 'BRANCH_MANAGER'
+        ? '/staff/branch-manager'
       : userProfile && role !== 'PATIENT'
         ? '/staff/dashboard'
         : '/';

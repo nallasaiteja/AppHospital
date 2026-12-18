@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Maathasree Hospitals Logo">
+  <defs>
+    <linearGradient id="msTeal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14B8A6"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="msBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B5BDB"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+  </defs>
+  <!-- Clean rounded white card backing -->
+  <rect x="4" y="4" width="112" height="112" rx="24" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="3"/>
+  <!-- Left & Top Teal Cross Arms -->
+  <path d="M44 18 H60 V44 H18 V60 H44 V102 H60 V60 H44 Z" fill="url(#msTeal)"/>
+  <rect x="44" y="18" width="18" height="44" rx="4" fill="url(#msTeal)"/>
+  <rect x="18" y="44" width="44" height="32" rx="4" fill="url(#msTeal)"/>
+  <!-- Right & Bottom Royal Blue Cross Arms -->
+  <rect x="58" y="44" width="44" height="32" rx="4" fill="url(#msBlue)"/>
+  <rect x="44" y="58" width="32" height="44" rx="4" fill="url(#msBlue)"/>
+  <!-- Top right blue accent matching signboard cross split -->
+  <rect x="58" y="18" width="18" height="32" rx="4" fill="url(#msTeal)"/>
+  <!-- Stylized White Gastro Silhouette Inside Cross -->
+  <path d="M58 26 C58 34, 57 40, 52 45 C42 54, 41 72, 53 78 C64 83, 74 75, 74 63 C74 54, 67 51, 64 56 C62 60, 65 65, 61 69 C57 72, 51 69, 51 62 C51 55, 58 51, 63 45 C67 40, 67 33, 66 26 Z" fill="#FFFFFF"/>
+  <!-- Esophagus / lower curve highlight -->
+  <path d="M53 76 C58 84, 52 92, 46 95" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</svg>

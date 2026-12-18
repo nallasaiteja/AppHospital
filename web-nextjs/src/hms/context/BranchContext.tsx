@@ -13,14 +13,27 @@ interface BranchContextType {
 const BranchContext = createContext<BranchContextType | undefined>(undefined);
 
 export const BranchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { staffProfile, role, activeHospital } = useAuth();
+  const { user, staffProfile, role, activeHospital } = useAuth();
   const [branches, setBranches] = useState<Branch[]>([]);
   const [currentBranch, setCurrentBranch] = useState<Branch | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // Immediately clear stale branches from a previous user/hospital so child pages
+    // never fire API requests with another hospital's branch_id during login transitions.
+    let cancelled = false;
+    setLoading(true);
+    setBranches([]);
+    setCurrentBranch(null);
+
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+
     api.get<Branch[]>('/core/branches/')
       .then((res) => {
+        if (cancelled) return;
         const branchList = res.data;
         setBranches(branchList);
 
@@ -41,26 +54,28 @@ export const BranchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setCurrentBranch(main || branchList[0] || null);
       })
       .catch((err) => {
-        console.warn('Could not load branches from API, using fallback:', err);
-        // Fallback default main branch
-        const defaultBranch: Branch = {
-          id: '00000000-0000-0000-0000-000000000001',
-          hospital_id: '00000000-0000-0000-0000-000000000001',
-          name: 'AURA Central Multi-Specialty Hospital',
-          code: 'AURA-MAIN',
-          address_line1: 'Plot 42, Health City Avenue, BKC',
-          city: 'Mumbai',
-          state: 'Maharashtra',
-          postal_code: '400051',
-          phone: '+91 22 2654 0100',
-          is_main_branch: true,
-          is_active: true,
-        };
-        setBranches([defaultBranch]);
-        setCurrentBranch(defaultBranch);
+        if (cancelled) return;
+        console.warn('Could not load branches from API:', err);
+        setBranches([]);
+        setCurrentBranch(null);
       })
-      .finally(() => setLoading(false));
-  }, [staffProfile, activeHospital?.id]);
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, staffProfile?.id, activeHospital?.id]);
+
+  // Never expose a branch belonging to a different hospital than activeHospital
+  const safeCurrentBranch =
+    currentBranch &&
+    activeHospital?.id &&
+    (currentBranch as any).hospital &&
+    String((currentBranch as any).hospital) !== String(activeHospital.id)
+      ? null
+      : currentBranch;
 
   const switchBranch = (branchId: string) => {
     // Only ORG-scoped roles (SUPER_ADMIN, HOSPITAL_ADMIN, INVESTMENT_MANAGER) can switch across branches
@@ -80,7 +95,7 @@ export const BranchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     <BranchContext.Provider
       value={{
         branches,
-        currentBranch,
+        currentBranch: safeCurrentBranch,
         switchBranch,
         loading,
       }}

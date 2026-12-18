@@ -16,6 +16,8 @@ export const PatientRegisterPage: React.FC = () => {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [gender, setGender] = useState<'MALE' | 'FEMALE' | 'OTHER'>('MALE');
   const [bloodGroup, setBloodGroup] = useState('O+');
+  const [referredByDoctor, setReferredByDoctor] = useState('');
+  const [referredByPhone, setReferredByPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -113,6 +115,8 @@ export const PatientRegisterPage: React.FC = () => {
               phone_number: trimmedPhone,
               gender: gender,
               blood_group: bloodGroup,
+              referred_by_doctor: referredByDoctor.trim() || undefined,
+              referred_by_phone: referredByPhone.trim() || undefined,
             });
             setSuccessMessage(`Account created successfully! Medical Record Number: ${patientRecord.medical_record_number}`);
             setTimeout(() => {
@@ -300,6 +304,41 @@ export const PatientRegisterPage: React.FC = () => {
                   <option value="O+">O+ Positive</option>
                   <option value="O-">O- Negative</option>
                 </select>
+              </div>
+            </div>
+
+            {/* Referred By Doctor (Optional) */}
+            <div className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200/80 space-y-2.5">
+              <div className="text-xs font-semibold text-teal-800">
+                {t('register.referredByHeading', 'Referred By Doctor / Clinic (Optional)')}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="register-referred-by" className="block text-xs font-semibold text-slate-700 mb-1">
+                    {t('register.referredBy', 'Referred By (Doctor Name)')}
+                  </label>
+                  <input
+                    type="text"
+                    id="register-referred-by"
+                    value={referredByDoctor}
+                    onChange={(e) => setReferredByDoctor(e.target.value)}
+                    placeholder="e.g. Dr. Srinivas Rao"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/15 transition"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="register-referred-phone" className="block text-xs font-semibold text-slate-700 mb-1">
+                    {t('register.referredByPhone', 'Referring Doctor Phone')}
+                  </label>
+                  <input
+                    type="tel"
+                    id="register-referred-phone"
+                    value={referredByPhone}
+                    onChange={(e) => setReferredByPhone(e.target.value)}
+                    placeholder="e.g. 9876543210"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/15 transition"
+                  />
+                </div>
               </div>
             </div>
 

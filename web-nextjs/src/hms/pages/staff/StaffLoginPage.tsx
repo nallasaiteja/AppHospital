@@ -139,7 +139,9 @@ export const StaffLoginPage: React.FC = () => {
             navigate('/staff/settings-audit');
           } else if (profile.role === 'HOSPITAL_ADMIN') {
             navigate('/staff/reports?tab=FINANCE');
-          } else if (profile.role === 'SUPER_ADMIN' || profile.role === 'BRANCH_MANAGER') {
+          } else if (profile.role === 'SUPER_ADMIN') {
+            navigate('/staff/served-hospitals');
+          } else if (profile.role === 'BRANCH_MANAGER') {
             navigate('/staff/branch-manager');
           } else if (profile.role === 'DEPARTMENT_HEAD') {
             navigate('/staff/department-head');
@@ -151,8 +153,14 @@ export const StaffLoginPage: React.FC = () => {
             navigate('/staff/investments');
           } else if (profile.role === 'NURSE') {
             navigate('/staff/nurse-workspace?tab=patients');
-          } else {
+          } else if (profile.role === 'RECEPTIONIST') {
             navigate('/staff/dashboard');
+          } else {
+            // Fail-closed: unknown/unmapped roles do not receive a default dashboard
+            await supabase.auth.signOut();
+            setErrorMessage('Access denied: Your account role is not mapped to an authorized hospital workspace.');
+            setLoading(false);
+            return;
           }
         } catch (apiErr: any) {
           // If server error or offline mode, allow local development fallback

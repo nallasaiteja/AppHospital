@@ -419,6 +419,16 @@ export const PatientDetailPage: React.FC = () => {
                   <span className="text-slate-400">Policy Number:</span>
                   <span className="font-mono text-slate-200">{patient.insurance_policy_number || 'N/A'}</span>
                 </div>
+                <div className="flex justify-between py-1 border-b border-slate-800/60">
+                  <span className="text-slate-400">Referred By:</span>
+                  <span className="text-cyan-300 font-medium">{patient.referred_by_doctor || 'Direct / Walk-in'}</span>
+                </div>
+                {patient.referred_by_phone && (
+                  <div className="flex justify-between py-1 border-b border-slate-800/60">
+                    <span className="text-slate-400">Referring Doctor Phone:</span>
+                    <span className="font-mono text-cyan-400">{patient.referred_by_phone}</span>
+                  </div>
+                )}
                 <div className="pt-1">
                   <span className="text-slate-400 block mb-1.5">Chronic Medical Conditions:</span>
                   <div className="flex flex-wrap gap-1.5">

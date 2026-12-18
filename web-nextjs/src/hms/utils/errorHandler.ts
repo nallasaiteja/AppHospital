@@ -249,7 +249,9 @@ export function getFieldError(parsed: ParsedApiError | null, field: string): str
 export function logError(context: string, error: unknown): void {
   const parsed = parseApiError(error);
   // Log structured diagnostic data without exposing auth tokens
-  console.error(`[AURA HMS Error] [${context}]`, {
+  // Use console.warn so expected handled API rejections (e.g. 401/403 after sign-out)
+  // do not trigger Next.js dev error overlays.
+  console.warn(`[AURA HMS] [${context}]`, {
     message: parsed.message,
     code: parsed.code,
     status: parsed.status,

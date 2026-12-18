@@ -99,6 +99,8 @@ export const PatientsPage: React.FC = () => {
   const [socialHistText, setSocialHistText] = useState('');
   const [insuranceProvider, setInsuranceProvider] = useState('');
   const [policyNumber, setPolicyNumber] = useState('');
+  const [referredByDoctor, setReferredByDoctor] = useState('');
+  const [referredByPhone, setReferredByPhone] = useState('');
   const [initialConsent, setInitialConsent] = useState('GENERAL_TREATMENT');
   const [consentNotes, setConsentNotes] = useState('');
   const abhaQrFileRef = useRef<HTMLInputElement | null>(null);
@@ -190,6 +192,8 @@ export const PatientsPage: React.FC = () => {
   const [editPostal, setEditPostal] = useState('');
   const [editEmergencyName, setEditEmergencyName] = useState('');
   const [editEmergencyPhone, setEditEmergencyPhone] = useState('');
+  const [editReferredByDoctor, setEditReferredByDoctor] = useState('');
+  const [editReferredByPhone, setEditReferredByPhone] = useState('');
   const [editLoading, setEditLoading] = useState(false);
 
   const fetchStats = async () => {
@@ -281,6 +285,8 @@ export const PatientsPage: React.FC = () => {
         social_history: socialHistText,
         insurance_provider: insuranceProvider,
         insurance_policy_number: policyNumber,
+        referred_by_doctor: referredByDoctor.trim() || undefined,
+        referred_by_phone: referredByPhone.trim() || undefined,
         initial_consent_type: initialConsent,
         initial_consent_notes: consentNotes,
       });
@@ -302,6 +308,8 @@ export const PatientsPage: React.FC = () => {
         setEmergencyName('');
         setEmergencyPhone('');
         setEmergencyRelation('');
+        setReferredByDoctor('');
+        setReferredByPhone('');
         setAllergiesText('');
         setConditionsText('');
         setPastMedText('');
@@ -372,6 +380,8 @@ export const PatientsPage: React.FC = () => {
         postal_code: editPostal,
         emergency_contact_name: editEmergencyName,
         emergency_contact_phone: editEmergencyPhone,
+        referred_by_doctor: editReferredByDoctor.trim(),
+        referred_by_phone: editReferredByPhone.trim(),
       });
       setEditingPatient(null);
       fetchPatients();
@@ -484,6 +494,8 @@ export const PatientsPage: React.FC = () => {
                   setEditPostal(p.postal_code || '');
                   setEditEmergencyName(p.emergency_contact_name || '');
                   setEditEmergencyPhone(p.emergency_contact_phone || '');
+                  setEditReferredByDoctor(p.referred_by_doctor || '');
+                  setEditReferredByPhone(p.referred_by_phone || '');
                 }}
                 className="px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition"
               >
@@ -857,6 +869,36 @@ export const PatientsPage: React.FC = () => {
                         { value: 'O-', label: 'O-' },
                       ]}
                     />
+                  </div>
+                </div>
+
+                {/* Referred By (Optional Doctor Referral Block) */}
+                <div className="p-3.5 rounded-xl bg-slate-950/90 border border-cyan-500/25 space-y-2.5">
+                  <div className="text-xs font-semibold text-cyan-300">
+                    Referred By Doctor / Clinic (Optional)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs text-slate-300 font-medium block mb-1">
+                        Referred By (Doctor Name)
+                      </label>
+                      <Input
+                        value={referredByDoctor}
+                        onChange={(e) => setReferredByDoctor(e.target.value)}
+                        placeholder="e.g. Dr. Srinivas Rao (Care Clinic)"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-300 font-medium block mb-1">
+                        Referring Doctor Phone
+                      </label>
+                      <Input
+                        type="tel"
+                        value={referredByPhone}
+                        onChange={(e) => setReferredByPhone(e.target.value)}
+                        placeholder="e.g. 9876543210"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1322,6 +1364,29 @@ export const PatientsPage: React.FC = () => {
                 value={editPostal}
                 onChange={(e) => setEditPostal(e.target.value)}
               />
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-950 border border-cyan-500/25 space-y-2.5">
+            <div className="text-xs font-semibold text-cyan-300">Referred By Doctor (Optional)</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-slate-300 font-medium block mb-1">Referred By</label>
+                <Input
+                  value={editReferredByDoctor}
+                  onChange={(e) => setEditReferredByDoctor(e.target.value)}
+                  placeholder="Dr. Name / Clinic"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-300 font-medium block mb-1">Doctor Phone Number</label>
+                <Input
+                  type="tel"
+                  value={editReferredByPhone}
+                  onChange={(e) => setEditReferredByPhone(e.target.value)}
+                  placeholder="e.g. 9876543210"
+                />
+              </div>
             </div>
           </div>
 

@@ -74,6 +74,7 @@ export const StaffLayout: React.FC = () => {
   const {
     userProfile, staffProfile, role, logout, updateDutyStatus,
     memberships, activeHospital, requiresHospitalSelection, isPlatformSuperAdmin, switchHospital,
+    allowedModules, hasCustomModules,
   } = useAuth();
   const { branches, currentBranch, switchBranch } = useBranch();
   const location = useLocation();
@@ -175,8 +176,16 @@ export const StaffLayout: React.FC = () => {
         navigate('/staff/nurse-workspace?tab=patients', { replace: true });
       }
     } else if (role === 'SUPER_ADMIN') {
-      if (location.pathname === '/staff/dashboard' || location.pathname === '/staff') {
-        navigate('/staff/branch-manager', { replace: true });
+      if (
+        location.pathname === '/staff/dashboard' ||
+        location.pathname === '/staff' ||
+        location.pathname === '/staff/' ||
+        location.pathname.startsWith('/staff/branch-manager') ||
+        location.pathname.startsWith('/staff/pricing-tariffs') ||
+        location.pathname.startsWith('/staff/users-roles') ||
+        location.pathname.startsWith('/staff/abdm')
+      ) {
+        navigate('/staff/served-hospitals', { replace: true });
       }
     } else if (role === 'HOSPITAL_ADMIN') {
       if (location.pathname === '/staff/dashboard' || location.pathname === '/staff' || location.pathname === '/staff/') {
@@ -485,35 +494,11 @@ export const StaffLayout: React.FC = () => {
     ],
   };
 
-  // Dedicated Ultra-Clean Navigation strictly for Super Admin (Admin of all hospital branches)
+  // Dedicated Ultra-Clean Navigation strictly for Super Admin (Platform Governance Only)
   const superAdminNavGroup: NavGroup = {
-    title: 'Enterprise Administration',
+    title: 'Platform Administration',
     translationKey: 'navigation.enterpriseAdmin',
     items: [
-      {
-        label: 'Hospital Branches & Operations',
-        translationKey: 'navigation.branchManager',
-        path: '/staff/branch-manager',
-        icon: Building2,
-      },
-      {
-        label: 'Hospital Pricing & Tariff Management',
-        translationKey: 'navigation.pricingTariffs',
-        path: '/staff/pricing-tariffs',
-        icon: Tag,
-      },
-      {
-        label: 'System Access & Security Governance',
-        translationKey: 'navigation.usersRoles',
-        path: '/staff/users-roles',
-        icon: ShieldAlert,
-      },
-      {
-        label: 'ABHA & ABDM Hub',
-        translationKey: 'navigation.abdm',
-        path: '/staff/abdm',
-        icon: ShieldCheck,
-      },
       {
         label: 'Served Hospitals & Usage',
         translationKey: 'navigation.servedHospitals',
@@ -525,18 +510,6 @@ export const StaffLayout: React.FC = () => {
         translationKey: 'navigation.demoRequests',
         path: '/staff/demo-requests',
         icon: Calendar,
-      },
-      {
-        label: 'Hospital Settings & Onboarding',
-        translationKey: 'navigation.hospitalSettings',
-        path: '/staff/hospital-settings',
-        icon: Settings,
-      },
-      {
-        label: 'Register New Hospital',
-        translationKey: 'navigation.registerHospital',
-        path: '/register-hospital',
-        icon: Building2,
       },
     ],
   };
@@ -567,6 +540,18 @@ export const StaffLayout: React.FC = () => {
     translationKey: 'navigation.hospitalAdminNetwork',
     items: [
       {
+        label: 'Staff, Credentials & Module Permissions',
+        translationKey: 'navigation.usersRoles',
+        path: '/staff/users-roles',
+        icon: Users,
+      },
+      {
+        label: 'Hospital Operations & Directory',
+        translationKey: 'navigation.staffManagement',
+        path: '/staff/branch-manager',
+        icon: Building2,
+      },
+      {
         label: 'Hospital Pricing & Tariff Management',
         translationKey: 'navigation.pricingTariffs',
         path: '/staff/pricing-tariffs',
@@ -579,10 +564,10 @@ export const StaffLayout: React.FC = () => {
         icon: DollarSign,
       },
       {
-        label: 'Staff Details & Directory',
-        translationKey: 'navigation.staffManagement',
-        path: '/staff/branch-manager?tab=staff',
-        icon: Users,
+        label: 'Settings & Audit Trail',
+        translationKey: 'navigation.settingsAudit',
+        path: '/staff/settings-audit',
+        icon: ShieldCheck,
       },
     ],
   };
@@ -590,7 +575,14 @@ export const StaffLayout: React.FC = () => {
   // Strict role-specific navigation isolation
   let visibleNavGroups: NavGroup[] = [];
 
-  if (role === 'SUPER_ADMIN') {
+  if (hasCustomModules && role && role !== 'SUPER_ADMIN' && role !== 'HOSPITAL_ADMIN') {
+    // Employee has custom assigned modules configured by their Hospital Admin:
+    // Show ONLY the modules explicitly assigned to them.
+    visibleNavGroups = navGroups.map(group => ({
+      ...group,
+      items: group.items.filter(item => canAccessRoute(role, item.path.split('?')[0], allowedModules, true))
+    })).filter(group => group.items.length > 0);
+  } else if (role === 'SUPER_ADMIN') {
     visibleNavGroups = [superAdminNavGroup];
   } else if (role === 'HOSPITAL_ADMIN') {
     visibleNavGroups = [hospitalAdminNavGroup];
@@ -724,14 +716,24 @@ export const StaffLayout: React.FC = () => {
             onClick={() => setIsMobileDrawerOpen(false)}
             className="flex items-center gap-3 overflow-hidden"
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-blue-600 text-white flex items-center justify-center font-bold shrink-0 shadow-md shadow-cyan-500/20">
-              <Activity className="w-5 h-5 stroke-[2.5]" />
-            </div>
+            {activeHospital?.logo_url ? (
+              <img
+                src={activeHospital.logo_url}
+                alt={activeHospital.name}
+                className="w-10 h-10 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shrink-0 shadow-sm"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-blue-600 text-white flex items-center justify-center font-bold shrink-0 shadow-md shadow-cyan-500/20">
+                <Activity className="w-5 h-5 stroke-[2.5]" />
+              </div>
+            )}
             {(isSidebarOpen || isMobileDrawerOpen) && (
-              <div className="leading-tight">
-                <span className="font-extrabold tracking-tight text-slate-900 block">AURA HMS</span>
-                <span className="text-[10px] uppercase font-semibold tracking-wider text-cyan-700">
-                  Hospital Suite
+              <div className="leading-tight min-w-0">
+                <span className="font-extrabold tracking-tight text-slate-900 block truncate">
+                  {activeHospital?.name || 'Merugu HMS'}
+                </span>
+                <span className="text-[10px] uppercase font-semibold tracking-wider text-cyan-700 block truncate">
+                  {activeHospital?.logo_url ? 'Powered by Merugu' : 'Hospital Suite'}
                 </span>
               </div>
             )}

@@ -196,6 +196,8 @@ export interface PatientProfile {
   social_history?: string;
   insurance_provider?: string;
   insurance_policy_number?: string;
+  referred_by_doctor?: string;
+  referred_by_phone?: string;
   consents_count?: number;
   documents_count?: number;
   created_at?: string;

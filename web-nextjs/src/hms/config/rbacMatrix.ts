@@ -94,13 +94,10 @@ export const HR_ASSIGNABLE_ROLES: UserRole[] = [
 ];
 
 export const ROLE_MODULE_ACTIONS: Record<UserRole, Partial<Record<RBACModule, RBACAction[]>>> = {
-  // A. SUPER ADMIN: Overall system administration, user/role/permission config, branch/dept config, security & system audit logs (4 sections)
+  // A. SUPER ADMIN: Platform governance ONLY (Served Hospitals & Usage, Demo Requests, Onboarding & Settings)
   SUPER_ADMIN: {
-    DASHBOARD: ['view', 'export'],
     REPORTS: ['view', 'export'],
-    USERS_ROLES: ['view', 'create', 'edit', 'delete', 'manage', 'approve'],
     SETTINGS_AUDIT: ['view', 'create', 'edit', 'export', 'manage'],
-    PRICING_TARIFFS: ['view', 'create', 'edit', 'delete', 'manage', 'export'],
   },
   // B. BRANCH MANAGER / HOSPITAL ADMIN: Strict read-only branch operations monitoring across all hospital domains
   BRANCH_MANAGER: {
@@ -156,7 +153,8 @@ export const ROLE_MODULE_ACTIONS: Record<UserRole, Partial<Record<RBACModule, RB
     HR_PAYROLL: ['view', 'export'],
     ASSETS: ['view', 'export'],
     REPORTS: ['view', 'export'],
-    SETTINGS_AUDIT: ['view', 'export'],
+    USERS_ROLES: ['view', 'create', 'edit', 'delete', 'manage', 'approve'],
+    SETTINGS_AUDIT: ['view', 'create', 'edit', 'manage', 'export'],
     PRICING_TARIFFS: ['view', 'create', 'edit', 'delete', 'manage', 'approve', 'export'],
   },
   // C. MEDICAL DIRECTOR (Dr. Bhaskar Chatterjee): Clinical Practice Suite (Doctor Workspace & Voice Translation ONLY)
@@ -367,8 +365,57 @@ export function resolveRouteModule(pathname: string): { module: RBACModule; labe
   return null;
 }
 
-export function canAccessRoute(role: UserRole | null | undefined, pathname: string): boolean {
-  if (!role) return false;
+export const ALL_ASSIGNABLE_MODULES: { key: string; label: string; group: string }[] = [
+  { key: 'DASHBOARD', label: 'Command Dashboard', group: 'Core' },
+  { key: 'PATIENTS', label: 'Patient Management & EMR', group: 'Clinical' },
+  { key: 'OPD', label: 'OPD & Appointments', group: 'Clinical' },
+  { key: 'EMERGENCY', label: 'Emergency & Casualty', group: 'Clinical' },
+  { key: 'IPD', label: 'IPD & Admissions', group: 'Clinical' },
+  { key: 'DOCTORS_NURSING', label: 'Doctors & Nursing', group: 'Clinical' },
+  { key: 'OT_ICU', label: 'Operation Theatre & ICU', group: 'Clinical' },
+  { key: 'LAB', label: 'Laboratory & Diagnostics', group: 'Diagnostics & Pharmacy' },
+  { key: 'RADIOLOGY', label: 'Radiology & Imaging', group: 'Diagnostics & Pharmacy' },
+  { key: 'PHARMACY', label: 'Pharmacy & Dispensary', group: 'Diagnostics & Pharmacy' },
+  { key: 'INVENTORY', label: 'Inventory & Procurement', group: 'Diagnostics & Pharmacy' },
+  { key: 'BILLING', label: 'Billing & Payments', group: 'Finance & Insurance' },
+  { key: 'INSURANCE', label: 'Insurance & TPA Claims', group: 'Finance & Insurance' },
+  { key: 'PRICING_TARIFFS', label: 'Pricing & Tariffs', group: 'Finance & Insurance' },
+  { key: 'FIN_ACCOUNTS', label: 'Financial Accounts', group: 'Finance & Insurance' },
+  { key: 'TRANSACTIONS', label: 'Transactions & Cash', group: 'Finance & Insurance' },
+  { key: 'INVESTMENTS', label: 'Investments & Treasury', group: 'Finance & Insurance' },
+  { key: 'BANKING', label: 'Banking & Reconciliation', group: 'Finance & Insurance' },
+  { key: 'LOANS', label: 'Loans & Liabilities', group: 'Finance & Insurance' },
+  { key: 'GENERAL_LEDGER', label: 'General Ledger', group: 'Finance & Insurance' },
+  { key: 'BUDGETING', label: 'Budgeting & Cash Flow', group: 'Finance & Insurance' },
+  { key: 'PROFIT_LOSS', label: 'Profit & Loss Statement', group: 'Finance & Insurance' },
+  { key: 'HR_PAYROLL', label: 'HR & Payroll', group: 'Operations' },
+  { key: 'ASSETS', label: 'Biomedical Assets', group: 'Operations' },
+  { key: 'REPORTS', label: 'Reports & Analytics', group: 'Operations' },
+  { key: 'USERS_ROLES', label: 'Staff & Module Management', group: 'Administration' },
+  { key: 'SETTINGS_AUDIT', label: 'Settings & Audit Logs', group: 'Administration' },
+];
+
+export function getDefaultRoleModules(role: UserRole | string | null | undefined): string[] {
+  if (!role) return [];
+  const roleMap = ROLE_MODULE_ACTIONS[role as UserRole];
+  if (!roleMap) return [];
+  return Object.keys(roleMap);
+}
+
+export function canAccessRoute(
+  role: UserRole | null | undefined,
+  pathname: string,
+  allowedModules?: string[],
+  hasCustomModules?: boolean
+): boolean {
+  // Fail-closed: unknown or unmapped roles receive ZERO route access and ZERO modules
+  if (!role || !(role in ROLE_MODULE_ACTIONS)) return false;
+  if (hasCustomModules && allowedModules) {
+    const matchedCustom = resolveRouteModule(pathname);
+    if (matchedCustom) {
+      return allowedModules.includes(matchedCustom.module);
+    }
+  }
   if (role === 'DOCTOR' || role === 'MEDICAL_DIRECTOR') {
     return (
       pathname.startsWith('/staff/doctor-workspace') ||
@@ -376,11 +423,14 @@ export function canAccessRoute(role: UserRole | null | undefined, pathname: stri
       pathname.startsWith('/staff/lounge-tv')
     );
   }
-  if (pathname.startsWith('/staff/served-hospitals')) {
+  if (pathname.startsWith('/staff/served-hospitals') || pathname.startsWith('/staff/demo-requests')) {
     return ['SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN'].includes(role);
   }
+  if (pathname.startsWith('/staff/abdm')) {
+    return role !== 'SUPER_ADMIN';
+  }
   if (pathname.startsWith('/staff/branch-manager')) {
-    return ['BRANCH_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'].includes(role);
+    return ['BRANCH_MANAGER', 'HOSPITAL_ADMIN'].includes(role);
   }
   if (pathname === '/staff/dashboard' || pathname === '/staff/dashboard/') {
     if (

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from '../services/supabase';
 import { nativePreferences } from '../services/nativeBridge';
 import {
@@ -22,6 +22,8 @@ interface AuthContextType {
   activeHospital: ActiveHospitalSummary | null;
   requiresHospitalSelection: boolean;
   permissions: string[];
+  allowedModules: string[];
+  hasCustomModules: boolean;
   loading: boolean;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<CurrentUserResponse | null>;
@@ -43,7 +45,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [activeHospital, setActiveHospital] = useState<ActiveHospitalSummary | null>(null);
   const [requiresHospitalSelection, setRequiresHospitalSelection] = useState<boolean>(false);
   const [permissions, setPermissions] = useState<string[]>([]);
+  const [allowedModules, setAllowedModules] = useState<string[]>([]);
+  const [hasCustomModules, setHasCustomModules] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
+  const isLoggingOutRef = useRef(false);
 
   const fetchProfile = async (): Promise<CurrentUserResponse | null> => {
     try {
@@ -56,6 +61,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setActiveHospital(data.active_hospital || null);
         setRequiresHospitalSelection(Boolean(data.requires_hospital_selection));
         setPermissions(data.permissions || []);
+        setAllowedModules(data.allowed_modules || Object.keys(data.module_permissions || {}));
+        setHasCustomModules(Boolean(data.has_custom_modules));
         setStaffProfile(data.staff_profile || null);
         setPatientProfile(data.patient_profile || null);
 
@@ -127,6 +134,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setPatientProfile(null);
         setRole(null);
         setPermissions([]);
+        setAllowedModules([]);
+        setHasCustomModules(false);
       }
       setLoading(false);
     });
@@ -137,19 +146,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = async () => {
-    await supabase.auth.signOut();
-    await nativePreferences.clearSensitiveSession();
-    setUser(null);
-    setUserProfile(null);
-    setStaffProfile(null);
-    setPatientProfile(null);
-    setRole(null);
-    setIsPlatformSuperAdmin(false);
-    setMemberships([]);
-    setActiveHospital(null);
-    setRequiresHospitalSelection(false);
-    setPermissions([]);
+    if (isLoggingOutRef.current) return;
+    isLoggingOutRef.current = true;
+    try {
+      // 1. Terminate session server-side so old JWTs cannot be reused on shared workstations
+      await authService.logoutSession();
+      // 2. Revoke Supabase session globally
+      await supabase.auth.signOut({ scope: 'global' }).catch(() => supabase.auth.signOut());
+      await nativePreferences.clearSensitiveSession();
+      try {
+        localStorage.removeItem('hms_active_hospital_id');
+      } catch {}
+      setUser(null);
+      setUserProfile(null);
+      setStaffProfile(null);
+      setPatientProfile(null);
+      setRole(null);
+      setIsPlatformSuperAdmin(false);
+      setMemberships([]);
+      setActiveHospital(null);
+      setRequiresHospitalSelection(false);
+      setPermissions([]);
+      setAllowedModules([]);
+      setHasCustomModules(false);
+    } finally {
+      isLoggingOutRef.current = false;
+    }
   };
+
+  // Automatic 30-minute inactivity sign-out safeguard for shared hospital workstations
+  useEffect(() => {
+    if (!user) return;
+    const IDLE_LIMIT_MS = 30 * 60 * 1000;
+    let timer = window.setTimeout(() => {
+      logout();
+    }, IDLE_LIMIT_MS);
+
+    const resetTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        logout();
+      }, IDLE_LIMIT_MS);
+    };
+
+    const events: (keyof WindowEventMap)[] = ['mousemove', 'keydown', 'click', 'touchstart'];
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [user]);
 
   const switchHospital = async (hospitalId: string): Promise<boolean> => {
     try {
@@ -196,6 +242,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeHospital,
         requiresHospitalSelection,
         permissions,
+        allowedModules,
+        hasCustomModules,
         loading,
         logout,
         refreshProfile,

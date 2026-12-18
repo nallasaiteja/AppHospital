@@ -19,7 +19,7 @@ import clsx from 'clsx';
 
 export const PatientLayout: React.FC = () => {
   const { t } = useTranslation();
-  const { userProfile, patientProfile, logout } = useAuth();
+  const { userProfile, patientProfile, activeHospital, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -56,12 +56,20 @@ export const PatientLayout: React.FC = () => {
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           {/* Brand */}
           <Link to="/patient/dashboard" className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-teal-600 to-cyan-500 text-white flex items-center justify-center font-bold shadow-md shadow-teal-500/20 shrink-0">
-              <Activity className="w-5 h-5 stroke-[2.5]" />
-            </div>
+            {activeHospital?.logo_url ? (
+              <img
+                src={activeHospital.logo_url}
+                alt={activeHospital.name}
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shrink-0 shadow-sm"
+              />
+            ) : (
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-teal-600 to-cyan-500 text-white flex items-center justify-center font-bold shadow-md shadow-teal-500/20 shrink-0">
+                <Activity className="w-5 h-5 stroke-[2.5]" />
+              </div>
+            )}
             <div>
               <span className="font-extrabold tracking-tight text-slate-900 block text-sm sm:text-base leading-tight">
-                AURA Care
+                {activeHospital?.name || 'Merugu Care'}
               </span>
               <span className="text-[10px] uppercase font-semibold tracking-wider text-teal-700 leading-tight block">
                 {t('navigation.patientPortal', 'Patient Portal')}

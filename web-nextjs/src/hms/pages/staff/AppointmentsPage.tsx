@@ -15,6 +15,7 @@ import { DataTable, Column } from '../../components/common/DataTable';
 import { StatCard } from '../../components/common/StatCard';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
+import { PatientBillingQuickModal } from '../../components/common/PatientBillingQuickModal';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { DateField } from '../../components/common/DateField';
@@ -92,6 +93,15 @@ export const AppointmentsPage: React.FC = () => {
   const [quickGender, setQuickGender] = useState<'MALE' | 'FEMALE' | 'OTHER'>('MALE');
   const [quickBloodGroup, setQuickBloodGroup] = useState<string>('O+');
   const [quickDob, setQuickDob] = useState<string>('');
+  const [quickReferredByDoctor, setQuickReferredByDoctor] = useState<string>('');
+  const [quickReferredByPhone, setQuickReferredByPhone] = useState<string>('');
+  const [opdReferredByDoctor, setOpdReferredByDoctor] = useState<string>('');
+  const [opdReferredByPhone, setOpdReferredByPhone] = useState<string>('');
+  const [quickPatientBilling, setQuickPatientBilling] = useState<{
+    patientId: string;
+    name?: string;
+    mrn?: string;
+  } | null>(null);
 
   // Mandatory Payment Collection State (Receptionist Workflow Steps 3–8)
   const [consultationFeeInfo, setConsultationFeeInfo] = useState<{
@@ -410,9 +420,13 @@ export const AppointmentsPage: React.FC = () => {
         blood_group: quickBloodGroup,
         date_of_birth: quickDob || null,
         primary_branch_id: currentBranch?.id,
+        referred_by_doctor: quickReferredByDoctor.trim() || undefined,
+        referred_by_phone: quickReferredByPhone.trim() || undefined,
       });
       const updatedPatients = [created, ...patients];
       setPatients(updatedPatients);
+      if (quickReferredByDoctor.trim()) setOpdReferredByDoctor(quickReferredByDoctor.trim());
+      if (quickReferredByPhone.trim()) setOpdReferredByPhone(quickReferredByPhone.trim());
       if (showWalkInModal) {
         setWalkInPatientId(created.id);
       } else {
@@ -423,6 +437,8 @@ export const AppointmentsPage: React.FC = () => {
       setQuickLastName('');
       setQuickPhone('');
       setQuickDob('');
+      setQuickReferredByDoctor('');
+      setQuickReferredByPhone('');
     } catch (err: any) {
       setQuickRegError(parseApiError(err).message);
     } finally {
@@ -521,6 +537,8 @@ export const AppointmentsPage: React.FC = () => {
         time_slot: selectedSlot,
         reason_for_visit: bookingReason || 'General Consultation',
         payment_method: paymentMethod,
+        referred_by_doctor: opdReferredByDoctor.trim() || undefined,
+        referred_by_phone: opdReferredByPhone.trim() || undefined,
       };
       if (paymentMethod === 'CASH') {
         payload.cash_received_confirmed = true;
@@ -534,6 +552,8 @@ export const AppointmentsPage: React.FC = () => {
       const res = await clinicalService.bookAppointment(payload);
       setShowBookModal(false);
       setBookingReason('');
+      setOpdReferredByDoctor('');
+      setOpdReferredByPhone('');
       resetPaymentState();
       if (res?.receipt || res?.token_receipt) {
         setTokenReceipt(res.receipt || res.token_receipt);
@@ -577,6 +597,8 @@ export const AppointmentsPage: React.FC = () => {
         chief_complaint: walkInComplaint,
         vitals: walkInVitals,
         payment_method: paymentMethod,
+        referred_by_doctor: opdReferredByDoctor.trim() || undefined,
+        referred_by_phone: opdReferredByPhone.trim() || undefined,
       };
       if (paymentMethod === 'CASH') {
         payload.cash_received_confirmed = true;
@@ -592,6 +614,8 @@ export const AppointmentsPage: React.FC = () => {
       setTokenReceipt(res.receipt || res.token_receipt);
       setShowReceiptModal(true);
       setWalkInComplaint('');
+      setOpdReferredByDoctor('');
+      setOpdReferredByPhone('');
       setWalkInVitals({ bp: '', pulse: '', temp: '', spo2: '' });
       resetPaymentState();
       fetchOPDData();
@@ -939,15 +963,26 @@ export const AppointmentsPage: React.FC = () => {
         header: t('appointments.patientInfoHeader', 'Patient Info'),
         render: (item) => (
           <div>
-            <div className="font-semibold text-white flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                setQuickPatientBilling({
+                  patientId: String((item as any).patient || (item as any).patient_id || ''),
+                  name: item.patient_name,
+                  mrn: item.patient_mrn,
+                })
+              }
+              title="Click to view Patient Details & Pending Bills"
+              className="font-semibold text-white hover:text-cyan-300 underline decoration-cyan-500/40 underline-offset-2 flex items-center gap-1.5 text-left transition"
+            >
               {item.patient_name}
               {item.patient_gender && (
-                <span className="text-[11px] text-slate-400 font-normal">
+                <span className="text-[11px] text-slate-400 font-normal no-underline">
                   ({item.patient_gender[0]}
                   {item.patient_blood_group ? `, ${item.patient_blood_group}` : ''})
                 </span>
               )}
-            </div>
+            </button>
             <div className="text-[11px] font-mono text-cyan-400/80">MRN: {item.patient_mrn}</div>
             {item.patient_allergies && item.patient_allergies.length > 0 && (
               <div className="text-[10px] text-rose-400 flex items-center gap-1 mt-0.5 font-medium">
@@ -1784,6 +1819,22 @@ export const AppointmentsPage: React.FC = () => {
                       className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
                     />
                   </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      placeholder="Referred By (Doctor / Clinic — Optional)"
+                      value={quickReferredByDoctor}
+                      onChange={(e) => setQuickReferredByDoctor(e.target.value)}
+                      className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                    />
+                    <input
+                      type="tel"
+                      placeholder="Referring Doctor Phone (Optional)"
+                      value={quickReferredByPhone}
+                      onChange={(e) => setQuickReferredByPhone(e.target.value)}
+                      className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                    />
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <select
                       value={quickGender}
@@ -1866,6 +1917,27 @@ export const AppointmentsPage: React.FC = () => {
                 placeholder="e.g. Follow-up consultation, fever"
                 required
               />
+            </div>
+
+            {/* Referred By Doctor (Optional) for this OPD Appointment */}
+            <div className="p-3 rounded-xl bg-slate-950 border border-cyan-500/25 space-y-2">
+              <div className="text-xs font-semibold text-cyan-300">Referred By Doctor / Clinic (Optional)</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  placeholder="Referred By (e.g. Dr. Srinivas Rao)"
+                  value={opdReferredByDoctor}
+                  onChange={(e) => setOpdReferredByDoctor(e.target.value)}
+                  className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white"
+                />
+                <input
+                  type="tel"
+                  placeholder="Referring Doctor Phone (e.g. 9876543210)"
+                  value={opdReferredByPhone}
+                  onChange={(e) => setOpdReferredByPhone(e.target.value)}
+                  className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white"
+                />
+              </div>
             </div>
 
             {/* Dynamic Available Slots Grid */}
@@ -2168,6 +2240,22 @@ export const AppointmentsPage: React.FC = () => {
                       className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
                     />
                   </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      placeholder="Referred By (Doctor / Clinic — Optional)"
+                      value={quickReferredByDoctor}
+                      onChange={(e) => setQuickReferredByDoctor(e.target.value)}
+                      className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                    />
+                    <input
+                      type="tel"
+                      placeholder="Referring Doctor Phone (Optional)"
+                      value={quickReferredByPhone}
+                      onChange={(e) => setQuickReferredByPhone(e.target.value)}
+                      className="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                    />
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <select
                       value={quickGender}
@@ -2242,6 +2330,27 @@ export const AppointmentsPage: React.FC = () => {
                 placeholder="e.g. Acute high fever, breathlessness, earache"
                 required
               />
+            </div>
+
+            {/* Referred By Doctor (Optional) for this Walk-in Visit */}
+            <div className="p-3 bg-slate-950 border border-amber-500/25 rounded-xl space-y-2">
+              <div className="text-xs font-semibold text-amber-300">Referred By Doctor / Clinic (Optional)</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  placeholder="Referred By (e.g. Dr. Srinivas Rao)"
+                  value={opdReferredByDoctor}
+                  onChange={(e) => setOpdReferredByDoctor(e.target.value)}
+                  className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white"
+                />
+                <input
+                  type="tel"
+                  placeholder="Referring Doctor Phone (e.g. 9876543210)"
+                  value={opdReferredByPhone}
+                  onChange={(e) => setOpdReferredByPhone(e.target.value)}
+                  className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white"
+                />
+              </div>
             </div>
 
             {/* Quick Triage Vitals */}
@@ -3233,6 +3342,15 @@ export const AppointmentsPage: React.FC = () => {
           </div>
         </Modal>
       )}
+      {/* Patient Details & Pending Bills Modal (Click on any patient name) */}
+      <PatientBillingQuickModal
+        isOpen={Boolean(quickPatientBilling)}
+        onClose={() => setQuickPatientBilling(null)}
+        patientId={quickPatientBilling?.patientId || null}
+        fallbackName={quickPatientBilling?.name}
+        fallbackMrn={quickPatientBilling?.mrn}
+        contextLabel="OPD"
+      />
     </div>
   );
 };

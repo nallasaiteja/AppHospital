@@ -19,7 +19,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   requireStaff = false,
   requirePatient = false,
 }) => {
-  const { user, role, staffProfile, loading } = useAuth();
+  const { user, role, staffProfile, allowedModules, hasCustomModules, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -69,7 +69,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       role === 'BILLING_EXECUTIVE' || role === 'CASHIER' ? '/staff/billing?tab=invoices' :
       role === 'AUDITOR' ? '/staff/settings-audit' :
       role === 'HOSPITAL_ADMIN' ? '/staff/reports?tab=FINANCE' :
-      role === 'SUPER_ADMIN' || role === 'BRANCH_MANAGER' ? '/staff/branch-manager' :
+      role === 'SUPER_ADMIN' ? '/staff/served-hospitals' :
+      role === 'BRANCH_MANAGER' ? '/staff/branch-manager' :
       role === 'DEPARTMENT_HEAD' ? '/staff/department-head' :
       role === 'HR_MANAGER' ? '/staff/hr-management' :
       role === 'INVENTORY_MANAGER' || role === 'PROCUREMENT_OFFICER' ? '/staff/inventory' :
@@ -81,7 +82,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   }
 
   // 3D RBAC Route-Level Authorization Check for /staff/* routes
-  if (requireStaff && role && !canAccessRoute(role, location.pathname)) {
+  if (requireStaff && role && !canAccessRoute(role, location.pathname, allowedModules, hasCustomModules)) {
     const matchedModule = resolveRouteModule(location.pathname);
     const scope = ROLE_DATA_SCOPES[role] || 'OWN';
     return (
@@ -118,7 +119,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
                 role === 'BILLING_EXECUTIVE' || role === 'CASHIER' ? '/staff/billing?tab=invoices' :
                 role === 'AUDITOR' ? '/staff/settings-audit' :
                 role === 'HOSPITAL_ADMIN' ? '/staff/reports?tab=FINANCE' :
-                role === 'SUPER_ADMIN' || role === 'BRANCH_MANAGER' ? '/staff/branch-manager' :
+                role === 'SUPER_ADMIN' ? '/staff/served-hospitals' :
+      role === 'BRANCH_MANAGER' ? '/staff/branch-manager' :
                 role === 'DEPARTMENT_HEAD' ? '/staff/department-head' :
                 role === 'HR_MANAGER' ? '/staff/hr-management' :
                 role === 'INVENTORY_MANAGER' || role === 'PROCUREMENT_OFFICER' ? '/staff/inventory' :

@@ -42,6 +42,7 @@ import { DataTable, Column } from '../../components/common/DataTable';
 import { StatCard } from '../../components/common/StatCard';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
+import { PatientBillingQuickModal } from '../../components/common/PatientBillingQuickModal';
 import { Select } from '../../components/common/Select';
 import { Input } from '../../components/common/Input';
 import { AlertBanner } from '../../components/common/AlertBanner';
@@ -101,6 +102,13 @@ export const AdmissionsPage: React.FC = () => {
   const [reqDiagnosis, setReqDiagnosis] = useState('');
   const [reqExpectedStayDays, setReqExpectedStayDays] = useState('4');
   const [reqDepositAmount, setReqDepositAmount] = useState('5000');
+  const [reqReferredByDoctor, setReqReferredByDoctor] = useState('');
+  const [reqReferredByPhone, setReqReferredByPhone] = useState('');
+  const [quickPatientBilling, setQuickPatientBilling] = useState<{
+    patientId: string;
+    name?: string;
+    mrn?: string;
+  } | null>(null);
 
   // Allocate Bed form
   const [allocateBedId, setAllocateBedId] = useState('');
@@ -202,10 +210,14 @@ export const AdmissionsPage: React.FC = () => {
         initial_diagnosis: reqDiagnosis,
         expected_discharge_date: expDate.toISOString().split('T')[0],
         admission_deposit: parseFloat(reqDepositAmount || '0'),
-      });
+        referred_by_doctor: reqReferredByDoctor.trim() || undefined,
+        referred_by_phone: reqReferredByPhone.trim() || undefined,
+      } as any);
 
       setShowRequestAdmissionModal(false);
       setReqDiagnosis('');
+      setReqReferredByDoctor('');
+      setReqReferredByPhone('');
       triggerSuccessAlert(`Inpatient Admission ${res.admission_number} requested successfully. Bed allocation queued.`);
       loadAllData();
     } catch (err: any) {
@@ -399,7 +411,20 @@ export const AdmissionsPage: React.FC = () => {
       header: 'Patient & MRN',
       render: (a) => (
         <div>
-          <div className="font-semibold text-white">{a.patient_name}</div>
+          <button
+            type="button"
+            onClick={() =>
+              setQuickPatientBilling({
+                patientId: String(a.patient || ''),
+                name: a.patient_name,
+                mrn: a.patient_mrn,
+              })
+            }
+            title="Click to view Patient Details & Pending Bills"
+            className="font-semibold text-white hover:text-cyan-300 underline decoration-cyan-500/40 underline-offset-2 text-left transition"
+          >
+            {a.patient_name}
+          </button>
           <div className="text-[11px] text-slate-500 font-mono">
             MRN: {a.patient_mrn} {a.patient_blood_group ? `• ${a.patient_blood_group}` : ''}
           </div>
@@ -1068,7 +1093,15 @@ export const AdmissionsPage: React.FC = () => {
           <Select
             label="Patient"
             value={reqPatientId}
-            onChange={(e) => setReqPatientId(e.target.value)}
+            onChange={(e) => {
+              const pid = e.target.value;
+              setReqPatientId(pid);
+              const found = patients.find((p) => p.id === pid);
+              if (found) {
+                setReqReferredByDoctor(found.referred_by_doctor || '');
+                setReqReferredByPhone(found.referred_by_phone || '');
+              }
+            }}
             options={patients.map((p) => ({
               value: p.id,
               label: `${p.user_profile?.first_name || ''} ${p.user_profile?.last_name || ''} (${p.medical_record_number}) — ${p.user_profile?.phone_number || ''}`,
@@ -1158,6 +1191,28 @@ export const AdmissionsPage: React.FC = () => {
               onChange={(e) => setReqDepositAmount(e.target.value)}
               min="0"
             />
+          </div>
+
+          {/* Referred By Doctor (Optional) for IPD Admission */}
+          <div className="p-3.5 rounded-xl bg-slate-950 border border-cyan-500/25 space-y-2.5">
+            <div className="text-xs font-semibold text-cyan-300">
+              Referred By Doctor / Clinic (Optional)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label="Referred By (Doctor Name)"
+                value={reqReferredByDoctor}
+                onChange={(e) => setReqReferredByDoctor(e.target.value)}
+                placeholder="e.g. Dr. Srinivas Rao (Care Clinic)"
+              />
+              <Input
+                label="Referring Doctor Phone"
+                type="tel"
+                value={reqReferredByPhone}
+                onChange={(e) => setReqReferredByPhone(e.target.value)}
+                placeholder="e.g. 9876543210"
+              />
+            </div>
           </div>
 
           <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
@@ -1674,6 +1729,15 @@ export const AdmissionsPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+      {/* Patient Details & Pending Bills Modal (Click on any patient name) */}
+      <PatientBillingQuickModal
+        isOpen={Boolean(quickPatientBilling)}
+        onClose={() => setQuickPatientBilling(null)}
+        patientId={quickPatientBilling?.patientId || null}
+        fallbackName={quickPatientBilling?.name}
+        fallbackMrn={quickPatientBilling?.mrn}
+        contextLabel="IPD"
+      />
     </div>
   );
 };

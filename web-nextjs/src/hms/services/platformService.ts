@@ -15,9 +15,11 @@ export const platformService = {
   updateDemoRequest: (id: string, payload: { status?: string; admin_notes?: string }) =>
     api.patch(`/platform/demo-requests/${id}/`, payload).then((r) => r.data),
 
-  // Platform Super Admin & Super Admin Aggregate Metrics
+  // Platform Super Admin & Super Admin Aggregate Metrics & Direct Registration
   getServedHospitalsMetrics: () =>
     api.get('/platform/served-hospitals-metrics/').then((r) => r.data),
+  registerHospitalWithAdmin: (payload: Record<string, any>) =>
+    api.post('/platform/hospitals/register-with-admin/', payload).then((r) => r.data),
   getDashboard: () => api.get('/platform/dashboard/').then((r) => r.data),
   getHospitals: (status?: string) =>
     api.get('/platform/hospitals/', { params: status ? { status } : undefined }).then((r) => r.data),
@@ -25,7 +27,10 @@ export const platformService = {
     api.patch(`/platform/hospitals/${id}/`, payload).then((r) => r.data),
   getRegistrations: (status?: string) =>
     api.get('/platform/registrations/', { params: status ? { status } : undefined }).then((r) => r.data),
-  reviewRegistration: (id: string, payload: { decision: 'APPROVE' | 'REJECT'; review_notes?: string; plan_id?: string }) =>
+  reviewRegistration: (
+    id: string,
+    payload: { decision: 'APPROVE' | 'REJECT'; review_notes?: string; plan_id?: string; admin_email?: string; admin_password?: string }
+  ) =>
     api.post(`/platform/registrations/${id}/review/`, payload).then((r) => r.data),
   getPlans: () => api.get('/platform/plans/').then((r) => r.data),
   createPlan: (payload: Record<string, any>) => api.post('/platform/plans/', payload).then((r) => r.data),

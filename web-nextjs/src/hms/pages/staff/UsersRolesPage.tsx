@@ -44,7 +44,7 @@ import {
   Role,
   Permission
 } from '../../types';
-import { HR_ASSIGNABLE_ROLES } from '../../config/rbacMatrix';
+import { HR_ASSIGNABLE_ROLES, ALL_ASSIGNABLE_MODULES, getDefaultRoleModules } from '../../config/rbacMatrix';
 
 // The 22 exact roles from the Master RBAC Specification
 export const PDF_ROLES: { name: string; display_name: string; description: string; category: string }[] = [
@@ -73,11 +73,14 @@ export const UsersRolesPage: React.FC = () => {
   const { t } = useTranslation();
   const { currentBranch, branches } = useBranch();
   const { userProfile, role } = useAuth();
-  const isSuperAdmin = role === 'SUPER_ADMIN';
+  const isSuperAdmin = role === 'SUPER_ADMIN' || (role as string) === 'PLATFORM_SUPER_ADMIN';
+  const isHospitalAdmin = role === 'HOSPITAL_ADMIN';
   const isHrManager = role === 'HR_MANAGER';
-  const canProvisionStaff = isSuperAdmin || isHrManager;
+  const canProvisionStaff = isSuperAdmin || isHospitalAdmin || isHrManager;
   const assignableRoles = isSuperAdmin
     ? PDF_ROLES.filter((r) => r.name !== 'PATIENT')
+    : isHospitalAdmin
+    ? PDF_ROLES.filter((r) => !['PATIENT', 'SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN'].includes(r.name))
     : PDF_ROLES.filter((r) => HR_ASSIGNABLE_ROLES.includes(r.name as any));
 
   // Active Tab
@@ -95,11 +98,37 @@ export const UsersRolesPage: React.FC = () => {
   const [selectedUser, setSelectedUser] = useState<any | null>(null);
   const [isEditUserModalOpen, setIsEditUserModalOpen] = useState(false);
   const [editUserData, setEditUserData] = useState({
+    first_name: '',
+    last_name: '',
+    phone_number: '',
+    designation: '',
     role: '',
     branch_id: '',
     department_id: '',
     is_active: true,
+    staff_status: 'ACTIVE' as 'ACTIVE' | 'ON_LEAVE' | 'SUSPENDED' | 'RESIGNED',
+    allowed_modules: [] as string[],
   });
+
+  // Generated / Reset Credentials Modal
+  const [credentialsModal, setCredentialsModal] = useState<{
+    title: string;
+    full_name: string;
+    email: string;
+    password: string;
+    employee_id?: string;
+    role?: string;
+    modules?: string[];
+  } | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
+  const [resettingUserId, setResettingUserId] = useState<string | null>(null);
+
+  const generateRandomPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    let rand = '';
+    for (let i = 0; i < 7; i++) rand += chars[Math.floor(Math.random() * chars.length)];
+    return `Merugu@${rand}9`;
+  };
 
   // Provisioning Modal
   const [isProvisionModalOpen, setIsProvisionModalOpen] = useState(false);
@@ -109,12 +138,14 @@ export const UsersRolesPage: React.FC = () => {
     first_name: '',
     last_name: '',
     phone_number: '',
+    password: '',
     role: 'DOCTOR',
     branch_id: '',
     department_id: '',
     designation: '',
     specialization: '',
     medical_license_number: '',
+    allowed_modules: getDefaultRoleModules('DOCTOR') as string[],
   });
 
   // Tab 2 & 3: Roles & Permissions Data
@@ -208,11 +239,22 @@ export const UsersRolesPage: React.FC = () => {
   // Handle Edit User
   const handleOpenEditUser = (u: any) => {
     setSelectedUser(u);
+    const roleKey = u.role_name || 'DOCTOR';
+    const initialModules: string[] =
+      Array.isArray(u.allowed_modules) && u.allowed_modules.length > 0
+        ? u.allowed_modules
+        : getDefaultRoleModules(roleKey);
     setEditUserData({
-      role: u.role_name || 'DOCTOR',
+      first_name: u.first_name || '',
+      last_name: u.last_name || '',
+      phone_number: u.phone_number || '',
+      designation: u.designation || '',
+      role: roleKey,
       branch_id: u.branch_id || '',
       department_id: u.department_id || '',
       is_active: u.is_active,
+      staff_status: (u.staff_profile?.status as any) || (u.is_active ? 'ACTIVE' : 'SUSPENDED'),
+      allowed_modules: initialModules,
     });
     setIsEditUserModalOpen(true);
   };
@@ -222,13 +264,46 @@ export const UsersRolesPage: React.FC = () => {
     if (!selectedUser) return;
     try {
       setError(null);
-      await rbacService.updateUser(selectedUser.id, editUserData);
-      setSuccessMsg(`User ${selectedUser.email} updated successfully.`);
+      await rbacService.updateUser(selectedUser.id, {
+        first_name: editUserData.first_name,
+        last_name: editUserData.last_name,
+        phone_number: editUserData.phone_number,
+        designation: editUserData.designation,
+        role: editUserData.role,
+        branch_id: editUserData.branch_id || undefined,
+        department_id: editUserData.department_id || null,
+        is_active: editUserData.staff_status === 'ACTIVE' || editUserData.staff_status === 'ON_LEAVE',
+        staff_status: editUserData.staff_status,
+        allowed_modules: editUserData.allowed_modules,
+      });
+      setSuccessMsg(`Employee ${selectedUser.email} updated successfully.`);
       setIsEditUserModalOpen(false);
       const updatedUsers = await rbacService.getUsers();
       setUsers(updatedUsers);
     } catch (err: any) {
       setError(parseApiError(err).message);
+    }
+  };
+
+  const handleResetPassword = async (u: any) => {
+    try {
+      setResettingUserId(u.id);
+      setError(null);
+      const res = await rbacService.resetUserPassword(u.id);
+      setCopiedCreds(false);
+      setCredentialsModal({
+        title: 'Employee Password Reset',
+        full_name: res.full_name || u.full_name,
+        email: res.email,
+        password: res.new_password,
+        employee_id: u.staff_profile?.employee_id,
+        role: u.role_display_name || u.role_name,
+      });
+      setSuccessMsg(`Password reset successfully for ${res.email}.`);
+    } catch (err: any) {
+      setError(parseApiError(err).message);
+    } finally {
+      setResettingUserId(null);
     }
   };
 
@@ -238,31 +313,48 @@ export const UsersRolesPage: React.FC = () => {
     try {
       setProvisioning(true);
       setError(null);
-      await authService.provisionStaff({
+      const created = await authService.provisionStaff({
         email: provisionData.email,
         first_name: provisionData.first_name,
         last_name: provisionData.last_name,
         phone_number: provisionData.phone_number || undefined,
+        password: provisionData.password || undefined,
         role: provisionData.role,
-        branch_id: provisionData.branch_id || currentBranch?.id || '',
+        branch_id: provisionData.branch_id || currentBranch?.id || branches[0]?.id || '',
+        department_id: provisionData.department_id || undefined,
         designation: provisionData.designation || provisionData.role,
         specialization: provisionData.specialization || undefined,
         medical_license_number: provisionData.medical_license_number || undefined,
+        allowed_modules: provisionData.allowed_modules,
       });
 
       setSuccessMsg(`Account for ${provisionData.first_name} ${provisionData.last_name} provisioned as ${provisionData.role}.`);
       setIsProvisionModalOpen(false);
+      if (created?.generated_credentials) {
+        setCopiedCreds(false);
+        setCredentialsModal({
+          title: 'Employee Login Credentials Created',
+          full_name: created.generated_credentials.full_name,
+          email: created.generated_credentials.email,
+          password: created.generated_credentials.password,
+          employee_id: created.generated_credentials.employee_id,
+          role: created.generated_credentials.role,
+          modules: created.allowed_modules || provisionData.allowed_modules,
+        });
+      }
       setProvisionData({
         email: '',
         first_name: '',
         last_name: '',
         phone_number: '',
+        password: '',
         role: 'DOCTOR',
         branch_id: '',
         department_id: '',
         designation: '',
         specialization: '',
         medical_license_number: '',
+        allowed_modules: getDefaultRoleModules('DOCTOR'),
       });
       const updatedUsers = await rbacService.getUsers();
       setUsers(updatedUsers);
@@ -616,14 +708,30 @@ export const UsersRolesPage: React.FC = () => {
                           {u.employee_id && <div className="text-[10px] font-mono text-slate-500">ID: {u.employee_id}</div>}
                         </td>
                         <td className="px-6 py-4 text-right">
-                          {canProvisionStaff && (isSuperAdmin || HR_ASSIGNABLE_ROLES.includes(u.role_name as any)) ? (
-                            <button
-                              onClick={() => handleOpenEditUser(u)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-cyan-300 border border-slate-700 transition"
-                            >
-                              <Edit2 className="w-3 h-3" />
-                              <span>Edit Scope</span>
-                            </button>
+                          {canProvisionStaff &&
+                          (isSuperAdmin ||
+                            (isHospitalAdmin && !['SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN'].includes(u.role_name)) ||
+                            HR_ASSIGNABLE_ROLES.includes(u.role_name as any)) ? (
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                onClick={() => handleOpenEditUser(u)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-cyan-300 border border-slate-700 transition"
+                              >
+                                <Edit2 className="w-3 h-3" />
+                                <span>Manage</span>
+                              </button>
+                              {(isSuperAdmin || isHospitalAdmin) && u.role_name !== 'PATIENT' && (
+                                <button
+                                  onClick={() => handleResetPassword(u)}
+                                  disabled={resettingUserId === u.id}
+                                  title="Reset Employee Password"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-xs text-amber-300 border border-amber-500/30 transition disabled:opacity-50"
+                                >
+                                  <Key className="w-3 h-3" />
+                                  <span>{resettingUserId === u.id ? '...' : 'Reset PW'}</span>
+                                </button>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-[11px] font-mono text-slate-500">Protected</span>
                           )}
@@ -1163,62 +1271,188 @@ export const UsersRolesPage: React.FC = () => {
         <Modal
           isOpen={isEditUserModalOpen}
           onClose={() => setIsEditUserModalOpen(false)}
-          title={`Edit User Scope & Role: ${selectedUser.email}`}
+          title={`Manage Employee: ${selectedUser.email}`}
+          size="lg"
         >
-          <form onSubmit={handleSaveUser} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Assign System Role ({isSuperAdmin ? 'All System Roles' : 'HR Approved Operational Roles'})
-              </label>
-              <select
-                value={editUserData.role}
-                onChange={(e) => setEditUserData({ ...editUserData, role: e.target.value })}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-cyan-500"
-              >
-                {assignableRoles.map((r) => (
-                  <option key={r.name} value={r.name}>
-                    {r.display_name} ({r.name})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Assigned Branch Scope
-              </label>
-              <select
-                value={editUserData.branch_id}
-                onChange={(e) => setEditUserData({ ...editUserData, branch_id: e.target.value })}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-cyan-500"
-              >
-                <option value="">All Hospital Branches (Global)</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
+          <form onSubmit={handleSaveUser} className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <span className="text-sm font-semibold text-white block">Account Status</span>
-                <span className="text-xs text-slate-400">
-                  Suspended accounts are blocked from login and API actions
-                </span>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">First Name</label>
+                <input
+                  type="text"
+                  value={editUserData.first_name}
+                  onChange={(e) => setEditUserData({ ...editUserData, first_name: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
+                />
               </div>
-              <button
-                type="button"
-                onClick={() => setEditUserData({ ...editUserData, is_active: !editUserData.is_active })}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  editUserData.is_active
-                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                    : 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
-                }`}
-              >
-                {editUserData.is_active ? 'Active' : 'Suspended'}
-              </button>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Last Name</label>
+                <input
+                  type="text"
+                  value={editUserData.last_name}
+                  onChange={(e) => setEditUserData({ ...editUserData, last_name: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Phone Number</label>
+                <input
+                  type="text"
+                  value={editUserData.phone_number}
+                  onChange={(e) => setEditUserData({ ...editUserData, phone_number: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Designation</label>
+                <input
+                  type="text"
+                  value={editUserData.designation}
+                  onChange={(e) => setEditUserData({ ...editUserData, designation: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Assign Role ({isSuperAdmin ? 'All Roles' : isHospitalAdmin ? 'Hospital Roles' : 'HR Operational Roles'})
+                </label>
+                <select
+                  value={editUserData.role}
+                  onChange={(e) => {
+                    const nextRole = e.target.value;
+                    setEditUserData({
+                      ...editUserData,
+                      role: nextRole,
+                      allowed_modules: getDefaultRoleModules(nextRole),
+                    });
+                  }}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-cyan-500"
+                >
+                  {assignableRoles.map((r) => (
+                    <option key={r.name} value={r.name}>
+                      {r.display_name} ({r.name})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Account Status</label>
+                <select
+                  value={editUserData.staff_status}
+                  onChange={(e) => {
+                    const st = e.target.value as 'ACTIVE' | 'ON_LEAVE' | 'SUSPENDED' | 'RESIGNED';
+                    setEditUserData({
+                      ...editUserData,
+                      staff_status: st,
+                      is_active: st === 'ACTIVE' || st === 'ON_LEAVE',
+                    });
+                  }}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
+                >
+                  <option value="ACTIVE">Active (Full Assigned Access)</option>
+                  <option value="ON_LEAVE">On Leave</option>
+                  <option value="SUSPENDED">Suspended (Login Blocked)</option>
+                  <option value="RESIGNED">Deactivated / Resigned</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Assigned Branch</label>
+                <select
+                  value={editUserData.branch_id}
+                  onChange={(e) => setEditUserData({ ...editUserData, branch_id: e.target.value, department_id: '' })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-cyan-500"
+                >
+                  <option value="">Select Branch</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} ({b.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Assigned Department</label>
+                <select
+                  value={editUserData.department_id}
+                  onChange={(e) => setEditUserData({ ...editUserData, department_id: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-cyan-500"
+                >
+                  <option value="">No Specific Department</option>
+                  {(((branches.find((b) => b.id === editUserData.branch_id) as any)?.departments) || ((currentBranch as any)?.departments) || []).map((d: any) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Per-Employee Module Permissions */}
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-bold text-cyan-300 uppercase tracking-wider">
+                    Assigned Modules ({editUserData.allowed_modules.length} enabled)
+                  </span>
+                  <p className="text-[11px] text-slate-400">
+                    Employee can ONLY access checked modules. Defaults auto-load when role changes.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditUserData({ ...editUserData, allowed_modules: getDefaultRoleModules(editUserData.role) })
+                  }
+                  className="text-[11px] font-semibold text-cyan-400 hover:underline"
+                >
+                  Reset to Role Defaults
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                {ALL_ASSIGNABLE_MODULES.map((m) => {
+                  const isChecked = editUserData.allowed_modules.includes(m.key);
+                  const isRoleDefault = getDefaultRoleModules(editUserData.role).includes(m.key);
+                  return (
+                    <label
+                      key={m.key}
+                      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
+                        isChecked
+                          ? 'bg-cyan-950/60 border-cyan-600/50 text-cyan-100'
+                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => {
+                          const next = isChecked
+                            ? editUserData.allowed_modules.filter((x) => x !== m.key)
+                            : [...editUserData.allowed_modules, m.key];
+                          setEditUserData({ ...editUserData, allowed_modules: next });
+                        }}
+                        className="rounded border-slate-600 text-cyan-500 focus:ring-cyan-500"
+                      />
+                      <span className="truncate flex-1">{m.label}</span>
+                      {isRoleDefault && (
+                        <span className="text-[9px] uppercase px-1 py-0.5 rounded bg-slate-800 text-cyan-400 font-bold">
+                          Def
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
@@ -1233,7 +1467,7 @@ export const UsersRolesPage: React.FC = () => {
                 type="submit"
                 className="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold rounded-lg text-sm transition"
               >
-                Save Changes
+                Save Employee & Modules
               </button>
             </div>
           </form>
@@ -1241,18 +1475,19 @@ export const UsersRolesPage: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL: PROVISION STAFF ACCOUNT */}
+      {/* MODAL: PROVISION STAFF ACCOUNT (WITH CREDENTIALS & MODULE ASSIGNMENT) */}
       {/* ========================================================================= */}
       {isProvisionModalOpen && (
         <Modal
           isOpen={isProvisionModalOpen}
           onClose={() => setIsProvisionModalOpen(false)}
-          title="Provision New Staff Account"
+          title="Create Employee Account & Assign Modules"
+          size="lg"
         >
-          <form onSubmit={handleProvisionStaff} className="space-y-4">
+          <form onSubmit={handleProvisionStaff} className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">First Name</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">First Name *</label>
                 <input
                   type="text"
                   required
@@ -1263,7 +1498,7 @@ export const UsersRolesPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Last Name</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Last Name *</label>
                 <input
                   type="text"
                   required
@@ -1275,24 +1510,52 @@ export const UsersRolesPage: React.FC = () => {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Official Hospital Email</label>
-              <input
-                type="email"
-                required
-                value={provisionData.email}
-                onChange={(e) => setProvisionData({ ...provisionData, email: e.target.value })}
-                placeholder="staff.name@meruguhmis.com"
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
-              />
-            </div>
-
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Assign Role</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Login Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={provisionData.email}
+                  onChange={(e) => setProvisionData({ ...provisionData, email: e.target.value })}
+                  placeholder="staff.name@meruguhmis.com"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Login Password (Auto-generated if blank)</label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={provisionData.password}
+                    onChange={(e) => setProvisionData({ ...provisionData, password: e.target.value })}
+                    placeholder="Click Generate or type password"
+                    className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setProvisionData({ ...provisionData, password: generateRandomPassword() })}
+                    className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded-lg text-xs font-semibold border border-slate-700"
+                  >
+                    Generate
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Assign Role *</label>
                 <select
                   value={provisionData.role}
-                  onChange={(e) => setProvisionData({ ...provisionData, role: e.target.value })}
+                  onChange={(e) => {
+                    const nextRole = e.target.value;
+                    setProvisionData({
+                      ...provisionData,
+                      role: nextRole,
+                      allowed_modules: getDefaultRoleModules(nextRole),
+                    });
+                  }}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
                 >
                   {assignableRoles.map((r) => (
@@ -1304,10 +1567,10 @@ export const UsersRolesPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Assigned Branch</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Branch *</label>
                 <select
                   value={provisionData.branch_id}
-                  onChange={(e) => setProvisionData({ ...provisionData, branch_id: e.target.value })}
+                  onChange={(e) => setProvisionData({ ...provisionData, branch_id: e.target.value, department_id: '' })}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
                 >
                   <option value="">Default Main Branch</option>
@@ -1318,9 +1581,35 @@ export const UsersRolesPage: React.FC = () => {
                   ))}
                 </select>
               </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Department</label>
+                <select
+                  value={provisionData.department_id}
+                  onChange={(e) => setProvisionData({ ...provisionData, department_id: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
+                >
+                  <option value="">Optional Department</option>
+                  {(((branches.find((b) => b.id === provisionData.branch_id) as any)?.departments) || ((currentBranch as any)?.departments) || ((branches[0] as any)?.departments) || []).map((d: any) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Phone</label>
+                <input
+                  type="text"
+                  value={provisionData.phone_number}
+                  onChange={(e) => setProvisionData({ ...provisionData, phone_number: e.target.value })}
+                  placeholder="+91 98765 43210"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
+                />
+              </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">Designation</label>
                 <input
@@ -1331,21 +1620,73 @@ export const UsersRolesPage: React.FC = () => {
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
                 />
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Specialization / License</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Specialization</label>
                 <input
                   type="text"
                   value={provisionData.specialization}
                   onChange={(e) => setProvisionData({ ...provisionData, specialization: e.target.value })}
-                  placeholder="e.g. Cardiology / MCI-99201"
+                  placeholder="e.g. Cardiology"
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-200"
                 />
               </div>
             </div>
 
-            <div className="p-3 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-400">
-              A temporary password will be sent to the staff email. Password recovery and initial session onboarding are managed via Supabase Auth.
+            {/* Automatic Default Role Modules + Enable/Disable Customization */}
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-bold text-cyan-300 uppercase tracking-wider">
+                    Module Permissions ({provisionData.allowed_modules.length} Selected)
+                  </span>
+                  <p className="text-[11px] text-slate-400">
+                    Default modules for <strong>{provisionData.role}</strong> are auto-selected. Enable additional modules or disable optional ones below.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProvisionData({ ...provisionData, allowed_modules: getDefaultRoleModules(provisionData.role) })
+                  }
+                  className="text-[11px] font-semibold text-cyan-400 hover:underline shrink-0"
+                >
+                  Reset Defaults
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                {ALL_ASSIGNABLE_MODULES.map((m) => {
+                  const isChecked = provisionData.allowed_modules.includes(m.key);
+                  const isRoleDefault = getDefaultRoleModules(provisionData.role).includes(m.key);
+                  return (
+                    <label
+                      key={m.key}
+                      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
+                        isChecked
+                          ? 'bg-cyan-950/60 border-cyan-600/50 text-cyan-100'
+                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => {
+                          const next = isChecked
+                            ? provisionData.allowed_modules.filter((x) => x !== m.key)
+                            : [...provisionData.allowed_modules, m.key];
+                          setProvisionData({ ...provisionData, allowed_modules: next });
+                        }}
+                        className="rounded border-slate-600 text-cyan-500 focus:ring-cyan-500"
+                      />
+                      <span className="truncate flex-1">{m.label}</span>
+                      {isRoleDefault && (
+                        <span className="text-[9px] uppercase px-1 py-0.5 rounded bg-slate-800 text-cyan-400 font-bold">
+                          Def
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
@@ -1361,10 +1702,71 @@ export const UsersRolesPage: React.FC = () => {
                 disabled={provisioning}
                 className="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-slate-950 font-bold rounded-lg text-sm transition"
               >
-                {provisioning ? 'Provisioning Account...' : 'Provision Staff Account'}
+                {provisioning ? 'Creating Employee...' : 'Create Employee & Generate Credentials'}
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL: GENERATED / RESET EMPLOYEE CREDENTIALS (ONE-TIME COPY) */}
+      {/* ========================================================================= */}
+      {credentialsModal && (
+        <Modal
+          isOpen={Boolean(credentialsModal)}
+          onClose={() => setCredentialsModal(null)}
+          title={credentialsModal.title}
+        >
+          <div className="space-y-4">
+            <div className="p-4 rounded-xl bg-emerald-950/50 border border-emerald-500/40 space-y-2.5 text-sm">
+              <div className="flex items-center gap-2 text-emerald-300 font-bold">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Ready to Sign In Immediately</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+                <div>
+                  <span className="text-slate-400 block">Employee Name</span>
+                  <span className="text-white font-semibold">{credentialsModal.full_name}</span>
+                </div>
+                {credentialsModal.employee_id && (
+                  <div>
+                    <span className="text-slate-400 block">Employee ID</span>
+                    <span className="text-cyan-300 font-mono font-bold">{credentialsModal.employee_id}</span>
+                  </div>
+                )}
+                <div className="col-span-2">
+                  <span className="text-slate-400 block">Login Email</span>
+                  <span className="text-white font-mono font-bold select-all">{credentialsModal.email}</span>
+                </div>
+                <div className="col-span-2">
+                  <span className="text-slate-400 block">Login Password</span>
+                  <span className="text-amber-300 font-mono font-bold text-base select-all">{credentialsModal.password}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const txt = `Merugu HMIS Login Credentials\nName: ${credentialsModal.full_name}\nEmail: ${credentialsModal.email}\nPassword: ${credentialsModal.password}`;
+                  navigator.clipboard?.writeText(txt);
+                  setCopiedCreds(true);
+                }}
+                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold rounded-lg text-sm transition"
+              >
+                {copiedCreds ? 'Copied!' : 'Copy Credentials'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCredentialsModal(null)}
+                className="px-4 py-2 border border-slate-700 hover:bg-slate-800 rounded-lg text-sm text-slate-300"
+              >
+                Done
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
 
