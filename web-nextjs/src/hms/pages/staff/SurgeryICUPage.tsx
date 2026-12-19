@@ -22,7 +22,7 @@ import {
   MapPin,
   Calendar
 } from 'lucide-react';
-import { operationsHrService, authService } from '../../services/api';
+import api, { operationsHrService, authService } from '../../services/api';
 import { useBranch } from '../../context/BranchContext';
 import { useAuth } from '../../context/AuthContext';
 import { Badge } from '../../components/common/Badge';
@@ -60,6 +60,8 @@ export const SurgeryICUPage: React.FC = () => {
 
   // Modals
   const [isOTModalOpen, setIsOTModalOpen] = useState(false);
+  const [submittingOT, setSubmittingOT] = useState(false);
+  const [otModalError, setOtModalError] = useState<string | null>(null);
   const [isICUModalOpen, setIsICUModalOpen] = useState(false);
   const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
   const [isIssueBloodModalOpen, setIsIssueBloodModalOpen] = useState(false);
@@ -120,21 +122,27 @@ export const SurgeryICUPage: React.FC = () => {
       setLoading(true);
       setError(null);
       const [dash, suites, bookings, icu, fleet, disp, blood, hk, waste, pts, staff] = await Promise.all([
-        operationsHrService.getOperationsDashboard({ branch_id: currentBranch?.id }),
-        operationsHrService.getOTSuites(),
-        operationsHrService.getOTBookings({ branch_id: currentBranch?.id }),
-        operationsHrService.getICUObservations(),
-        operationsHrService.getAmbulances(),
-        operationsHrService.getAmbulanceDispatches(),
-        operationsHrService.getBloodStock(),
-        operationsHrService.getHousekeepingTasks(),
-        operationsHrService.getBiomedicalWasteRecords(),
-        authService.getPatients(),
-        operationsHrService.getStaffMembers({ branch_id: currentBranch?.id })
+        operationsHrService.getOperationsDashboard({ branch_id: currentBranch?.id }).catch(() => null),
+        operationsHrService.getOTSuites().catch(() => []),
+        operationsHrService.getOTBookings({ branch_id: currentBranch?.id }).catch(() => []),
+        operationsHrService.getICUObservations().catch(() => []),
+        operationsHrService.getAmbulances().catch(() => []),
+        operationsHrService.getAmbulanceDispatches().catch(() => []),
+        operationsHrService.getBloodStock().catch(() => []),
+        operationsHrService.getHousekeepingTasks().catch(() => []),
+        operationsHrService.getBiomedicalWasteRecords().catch(() => []),
+        authService.getPatients().catch(() => []),
+        operationsHrService.getStaffMembers({ branch_id: currentBranch?.id }).catch(async () => {
+          return api.get('/core/complaints/staff-options/').then((r) => r.data).catch(() => []);
+        })
       ]);
 
+      const suitesList = suites?.results || suites || [];
+      const patientsList = Array.isArray(pts) ? pts : (pts as any)?.results || [];
+      const staffArr = Array.isArray(staff) ? staff : staff?.results || [];
+
       setDashboard(dash);
-      setOTSuites(suites?.results || suites || []);
+      setOTSuites(suitesList);
       setOTBookings(bookings?.results || bookings || []);
       setICUObservations(icu?.results || icu || []);
       setAmbulances(fleet?.results || fleet || []);
@@ -142,8 +150,16 @@ export const SurgeryICUPage: React.FC = () => {
       setBloodStock(blood?.results || blood || []);
       setHousekeeping(hk?.results || hk || []);
       setWasteRecords(waste?.results || waste || []);
-      setPatients(Array.isArray(pts) ? pts : (pts as any)?.results || []);
-      setStaffList(staff?.results || staff || []);
+      setPatients(patientsList);
+      setStaffList(staffArr);
+
+      // Auto-populate default selections so dropdowns never submit blank values
+      setOTForm((prev) => ({
+        ...prev,
+        theatre: prev.theatre || (suitesList[0]?.id || ''),
+        lead_surgeon: prev.lead_surgeon || (staffArr[0]?.id || ''),
+        patient: prev.patient || (patientsList[0]?.id || ''),
+      }));
     } catch (err: any) {
       setError(parseApiError(err).message);
     } finally {
@@ -158,14 +174,29 @@ export const SurgeryICUPage: React.FC = () => {
   // Book OT
   const handleOTSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setOtModalError(null);
+    if (!otForm.theatre || !otForm.lead_surgeon || !otForm.patient || !otForm.procedure_name.trim()) {
+      setOtModalError('Please fill Surgical Procedure Name, Operating Theatre Suite, Lead Surgeon, and Patient.');
+      return;
+    }
     try {
+      setSubmittingOT(true);
       setError(null);
       await operationsHrService.bookOperationTheatre(otForm);
       setSuccessMsg(`Operating theatre scheduled without conflicts for ${otForm.procedure_name}.`);
       setIsOTModalOpen(false);
+      setOTForm((prev) => ({
+        ...prev,
+        procedure_name: '',
+        clinical_notes: '',
+      }));
       loadData();
     } catch (err: any) {
-      setError(parseApiError(err).message);
+      const msg = parseApiError(err).message;
+      setOtModalError(msg);
+      setError(msg);
+    } finally {
+      setSubmittingOT(false);
     }
   };
 
@@ -741,8 +772,13 @@ export const SurgeryICUPage: React.FC = () => {
       )}
 
       {/* MODAL: Book OT */}
-      <Modal isOpen={isOTModalOpen} onClose={() => setIsOTModalOpen(false)} title="Schedule Operation Theatre Procedure">
+      <Modal isOpen={isOTModalOpen} onClose={() => { setIsOTModalOpen(false); setOtModalError(null); }} title="Schedule Operation Theatre Procedure">
         <form onSubmit={handleOTSubmit} className="space-y-4">
+          {otModalError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {otModalError}
+            </div>
+          )}
           <Input
             label="Surgical Procedure Name"
             value={otForm.procedure_name}
@@ -753,6 +789,7 @@ export const SurgeryICUPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-3">
             <Select
               label="Operating Theatre Suite"
+              placeholder="Select OT Suite..."
               value={otForm.theatre}
               onChange={(e) => setOTForm({ ...otForm, theatre: e.target.value })}
               options={otSuites.map((s) => ({ label: `${s.name} (${s.room_number})`, value: s.id }))}
@@ -760,14 +797,16 @@ export const SurgeryICUPage: React.FC = () => {
             />
             <Select
               label="Lead Surgeon"
+              placeholder="Select Lead Surgeon..."
               value={otForm.lead_surgeon}
               onChange={(e) => setOTForm({ ...otForm, lead_surgeon: e.target.value })}
-              options={staffList.map((st) => ({ label: `${st.full_name} (${st.designation})`, value: st.id }))}
+              options={staffList.map((st) => ({ label: `${st.full_name} (${st.designation || st.role_display || 'Staff'})`, value: st.id }))}
               required
             />
           </div>
           <Select
             label="Patient"
+            placeholder="Select Patient..."
             value={otForm.patient}
             onChange={(e) => setOTForm({ ...otForm, patient: e.target.value })}
             options={patients.map((p) => ({ label: `${p.full_name} (${p.medical_record_number || 'MRN'})`, value: p.id }))}
@@ -799,16 +838,17 @@ export const SurgeryICUPage: React.FC = () => {
           <div className="flex justify-end gap-3 pt-4">
             <button
               type="button"
-              onClick={() => setIsOTModalOpen(false)}
-              className="px-4 py-2 border border-slate-700 text-slate-300 rounded-lg text-sm"
+              onClick={() => { setIsOTModalOpen(false); setOtModalError(null); }}
+              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-medium"
+              disabled={submittingOT}
+              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-medium disabled:opacity-50"
             >
-              Confirm Conflict-Free Booking
+              {submittingOT ? 'Booking...' : 'Confirm Conflict-Free Booking'}
             </button>
           </div>
         </form>
