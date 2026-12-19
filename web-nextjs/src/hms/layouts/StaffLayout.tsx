@@ -162,6 +162,7 @@ export const StaffLayout: React.FC = () => {
     ) {
       if (
         !location.pathname.startsWith('/staff/doctor-workspace') &&
+        !location.pathname.startsWith('/staff/surgery-icu') &&
         !location.pathname.startsWith('/staff/voice-translation') &&
         !location.pathname.startsWith('/staff/lounge-tv') &&
         !(role === 'MEDICAL_DIRECTOR' && location.pathname.startsWith('/staff/complaints'))
@@ -171,6 +172,7 @@ export const StaffLayout: React.FC = () => {
     } else if (role === 'NURSE') {
       if (
         !location.pathname.startsWith('/staff/nurse-workspace') &&
+        !location.pathname.startsWith('/staff/surgery-icu') &&
         !location.pathname.startsWith('/staff/voice-translation') &&
         !location.pathname.startsWith('/staff/lounge-tv')
       ) {
@@ -293,6 +295,7 @@ export const StaffLayout: React.FC = () => {
       { label: '6. Financial Management', translationKey: 'navigation.financialManagement', path: '/staff/branch-manager?tab=finances', icon: DollarSign },
       { label: '7. Pharmacy and Inventory', translationKey: 'navigation.pharmacyInventory', path: '/staff/branch-manager?tab=pharmacy_inventory', icon: Pill },
       { label: '8. Laboratory and Diagnostics', translationKey: 'navigation.laboratoryDiagnostics', path: '/staff/branch-manager?tab=diagnostics', icon: Layers },
+      { label: 'OT & ICU Surgical Suite', translationKey: 'navigation.surgeryIcu', path: '/staff/surgery-icu', icon: Scissors },
       { label: '9. Patient Complaints & Escalations', translationKey: 'navigation.complaintsManagement', path: '/staff/complaints', icon: ShieldAlert },
       { label: '10. Maintenance Management', translationKey: 'navigation.maintenanceManagement', path: '/staff/branch-manager?tab=maintenance', icon: Wrench },
       { label: '11. Insurance and Corporate Billing', translationKey: 'navigation.insuranceBilling', path: '/staff/branch-manager?tab=insurance', icon: ShieldCheck },
@@ -319,6 +322,7 @@ export const StaffLayout: React.FC = () => {
       { label: 'Department Performance', translationKey: 'navigation.departmentPerformance', path: '/staff/department-head?tab=performance', icon: TrendingUp },
       { label: 'Operational Issues', translationKey: 'navigation.operationalIssues', path: '/staff/department-head?tab=issues', icon: AlertOctagon },
       { label: 'Reports & Analytics', translationKey: 'navigation.departmentReports', path: '/staff/department-head?tab=reports', icon: FileText },
+      { label: 'OT & ICU Surgical Suite', translationKey: 'navigation.surgeryIcu', path: '/staff/surgery-icu', icon: Scissors },
       { label: 'Patient Complaints', translationKey: 'navigation.complaints', path: '/staff/complaints', icon: ShieldAlert },
       { label: 'Alerts & Notices', translationKey: 'navigation.deptAlerts', path: '/staff/department-head?tab=notifications', icon: Bell },
     ],
@@ -334,6 +338,12 @@ export const StaffLayout: React.FC = () => {
         translationKey: 'navigation.doctorWorkspace',
         path: '/staff/doctor-workspace',
         icon: Stethoscope,
+      },
+      {
+        label: 'OT & ICU Surgical Suite',
+        translationKey: 'navigation.surgeryIcu',
+        path: '/staff/surgery-icu',
+        icon: Scissors,
       },
       {
         label: 'Voice Translation',
@@ -381,6 +391,12 @@ export const StaffLayout: React.FC = () => {
         translationKey: 'navigation.nurseHandover',
         path: '/staff/nurse-workspace?tab=handover',
         icon: ArrowRightLeft,
+      },
+      {
+        label: 'OT & ICU Surgical Suite',
+        translationKey: 'navigation.surgeryIcu',
+        path: '/staff/surgery-icu',
+        icon: Scissors,
       },
       {
         label: 'Voice Translation',
@@ -536,6 +552,12 @@ export const StaffLayout: React.FC = () => {
         icon: Stethoscope,
       },
       {
+        label: 'OT & ICU Surgical Suite',
+        translationKey: 'navigation.surgeryIcu',
+        path: '/staff/surgery-icu',
+        icon: Scissors,
+      },
+      {
         label: 'Voice Translation',
         translationKey: 'navigation.voiceTranslation',
         path: '/staff/voice-translation',
@@ -566,6 +588,12 @@ export const StaffLayout: React.FC = () => {
         translationKey: 'navigation.staffManagement',
         path: '/staff/branch-manager',
         icon: Building2,
+      },
+      {
+        label: 'OT & ICU Surgical Suite',
+        translationKey: 'navigation.surgeryIcu',
+        path: '/staff/surgery-icu',
+        icon: Scissors,
       },
       {
         label: 'Hospital Pricing & Tariff Management',

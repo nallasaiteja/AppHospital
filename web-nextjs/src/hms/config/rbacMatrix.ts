@@ -174,6 +174,7 @@ export const ROLE_MODULE_ACTIONS: Record<UserRole, Partial<Record<RBACModule, RB
     OPD: ['view', 'edit', 'approve'],
     IPD: ['view', 'create', 'edit', 'approve'],
     DOCTORS_NURSING: ['view', 'edit', 'approve'],
+    OT_ICU: ['view', 'create', 'edit', 'approve'],
     HR_PAYROLL: ['view', 'approve', 'reject'],
     ASSETS: ['view', 'edit'],
     REPORTS: ['view', 'export'],
@@ -426,6 +427,16 @@ export function canAccessRoute(
       'DEPARTMENT_HEAD',
       'HR_MANAGER',
       'RECEPTIONIST',
+    ].includes(role);
+  }
+  if (pathname.startsWith('/staff/surgery-icu')) {
+    return [
+      'DOCTOR',
+      'MEDICAL_DIRECTOR',
+      'NURSE',
+      'DEPARTMENT_HEAD',
+      'BRANCH_MANAGER',
+      'HOSPITAL_ADMIN',
     ].includes(role);
   }
   if (role === 'DOCTOR' || role === 'MEDICAL_DIRECTOR') {
