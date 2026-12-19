@@ -69,12 +69,46 @@ export const PatientsPage: React.FC = () => {
   const [stats, setStats] = useState<PatientDashboardStats | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
 
-  // Registration Modal State
-  const [showRegisterModal, setShowRegisterModal] = useState(false);
-  const [regStep, setRegStep] = useState<'IDENTITY' | 'CONTACT' | 'EMERGENCY' | 'CLINICAL' | 'CONSENT'>('IDENTITY');
+  // Single-Page Registration & View Switcher State
+  // Receptionists land directly on the single-page scrollable Patient Registration form
+  const isReceptionist = role === 'RECEPTIONIST';
+  const [activeView, setActiveView] = useState<'REGISTER' | 'DIRECTORY'>(
+    role === 'RECEPTIONIST' ? 'REGISTER' : 'DIRECTORY'
+  );
   const [regLoading, setRegLoading] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
-  const [regSuccess, setRegSuccess] = useState<string | null>(null);
+  const [regSuccess, setRegSuccess] = useState<{ message: string; mrn?: string; patientId?: string } | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [duplicatePhoneMatch, setDuplicatePhoneMatch] = useState<{
+    id: string;
+    full_name: string;
+    medical_record_number: string;
+    phone_number: string;
+  } | null>(null);
+  const [checkingPhone, setCheckingPhone] = useState(false);
+  const regFormTopRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (role === 'RECEPTIONIST') {
+      setActiveView('REGISTER');
+    }
+  }, [role]);
+
+  const normalizePhoneDigits = (raw: string): string => {
+    const digits = (raw || '').replace(/\D/g, '');
+    if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+    if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+    return digits;
+  };
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
 
   // Registration Form Fields
   const [firstName, setFirstName] = useState('');
@@ -236,6 +270,94 @@ export const PatientsPage: React.FC = () => {
     fetchPatients();
   }, [currentBranch?.id, searchTerm, genderFilter, statusFilter, page, pageSize]);
 
+  // Live duplicate phone number check against active hospital patients
+  useEffect(() => {
+    const norm = normalizePhoneDigits(phoneNumber);
+    if (norm.length !== 10) {
+      setDuplicatePhoneMatch(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setCheckingPhone(true);
+      try {
+        const res = await patientService.getPatients({
+          search: norm,
+          page: 1,
+          page_size: 10,
+        });
+        if (cancelled) return;
+        const found = (res.results || []).find(
+          (p: PatientProfile) =>
+            p.status !== 'MERGED' &&
+            normalizePhoneDigits(p.user_profile?.phone_number || (p as any).phone_number || '') === norm
+        );
+        if (found) {
+          const foundName =
+            found.user_profile?.full_name ||
+            `${found.user_profile?.first_name || ''} ${found.user_profile?.last_name || ''}`.trim() ||
+            (found as any).full_name ||
+            'Existing Patient';
+          const foundPhone = found.user_profile?.phone_number || (found as any).phone_number || norm;
+          setDuplicatePhoneMatch({
+            id: found.id,
+            full_name: foundName,
+            medical_record_number: found.medical_record_number,
+            phone_number: foundPhone,
+          });
+          setFieldErrors((prev) => ({
+            ...prev,
+            phone_number: `Duplicate phone: already registered to ${foundName} (${found.medical_record_number}).`,
+          }));
+        } else {
+          setDuplicatePhoneMatch(null);
+          clearFieldError('phone_number');
+        }
+      } catch {
+        // Silent fallback: backend enforces duplicate check authoritatively on submit
+      } finally {
+        if (!cancelled) setCheckingPhone(false);
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [phoneNumber]);
+
+  const resetRegistrationForm = () => {
+    setFirstName('');
+    setLastName('');
+    setEmail('');
+    setPhoneNumber('');
+    setDob('');
+    setGender('MALE');
+    setBloodGroup('O+');
+    setAddress('');
+    setCity('');
+    setStateName('');
+    setPostalCode('');
+    setEmergencyName('');
+    setEmergencyPhone('');
+    setEmergencyRelation('');
+    setReferredByDoctor('');
+    setReferredByPhone('');
+    setAllergiesText('');
+    setConditionsText('');
+    setPastMedText('');
+    setPastSurgText('');
+    setFamilyHistText('');
+    setSocialHistText('');
+    setInsuranceProvider('');
+    setPolicyNumber('');
+    setInitialConsent('GENERAL_TREATMENT');
+    setConsentNotes('');
+    setAbhaImportStatus(null);
+    setFieldErrors({});
+    setDuplicatePhoneMatch(null);
+    setRegError(null);
+  };
+
   const handleOpenDuplicates = async () => {
     setShowDuplicatesModal(true);
     setDupLoading(true);
@@ -253,73 +375,158 @@ export const PatientsPage: React.FC = () => {
 
   const handleRegisterPatient = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentBranch?.id) {
-      setRegError('Please select an active hospital branch.');
-      return;
-    }
-    setRegLoading(true);
     setRegError(null);
     setRegSuccess(null);
+
+    if (!currentBranch?.id) {
+      setRegError('Please select an active hospital branch before registering a patient.');
+      regFormTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    // Comprehensive client-side validation for all required patient details
+    const errors: Record<string, string> = {};
+    const nameRegex = /^[A-Za-z]+(?:[ '\-.][A-Za-z]+)*$/;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const normPhone = normalizePhoneDigits(phoneNumber);
+    const normEmPhone = normalizePhoneDigits(emergencyPhone);
+    const normRefPhone = normalizePhoneDigits(referredByPhone);
+
+    if (!firstName.trim()) {
+      errors.first_name = 'First name is required.';
+    } else if (!nameRegex.test(firstName.trim())) {
+      errors.first_name = 'First name should contain letters only.';
+    }
+    if (!lastName.trim()) {
+      errors.last_name = 'Last name is required.';
+    } else if (!nameRegex.test(lastName.trim())) {
+      errors.last_name = 'Last name should contain letters only.';
+    }
+    if (!dob) {
+      errors.date_of_birth = 'Date of birth is required.';
+    } else if (new Date(dob) > new Date()) {
+      errors.date_of_birth = 'Date of birth cannot be in the future.';
+    }
+    if (!gender) {
+      errors.gender = 'Gender is required.';
+    }
+    if (!bloodGroup) {
+      errors.blood_group = 'Blood group is required.';
+    }
+    if (referredByPhone.trim() && normRefPhone.length !== 10) {
+      errors.referred_by_phone = 'Referring doctor phone must be a valid 10-digit number.';
+    }
+    if (!phoneNumber.trim() || normPhone.length !== 10) {
+      errors.phone_number = 'A valid 10-digit mobile phone number is required.';
+    } else if (duplicatePhoneMatch) {
+      errors.phone_number = `Duplicate phone: already registered to ${duplicatePhoneMatch.full_name} (${duplicatePhoneMatch.medical_record_number}).`;
+    }
+    if (email.trim() && !emailRegex.test(email.trim())) {
+      errors.email = 'Please enter a valid email address.';
+    }
+    if (!address.trim()) {
+      errors.address = 'Residential street address is required.';
+    }
+    if (!city.trim()) {
+      errors.city = 'City is required.';
+    }
+    if (!stateName.trim()) {
+      errors.state = 'State is required.';
+    }
+    if (!postalCode.trim() || postalCode.replace(/\s+/g, '').length < 4) {
+      errors.postal_code = 'Valid postal / PIN code is required.';
+    }
+    if (!emergencyName.trim()) {
+      errors.emergency_contact_name = 'Emergency contact person name is required.';
+    }
+    if (!emergencyRelation.trim()) {
+      errors.emergency_contact_relation = 'Relationship to patient is required.';
+    }
+    if (!emergencyPhone.trim() || normEmPhone.length !== 10) {
+      errors.emergency_contact_phone = 'A valid 10-digit emergency phone number is required.';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      const count = Object.keys(errors).length;
+      setRegError(
+        duplicatePhoneMatch && errors.phone_number
+          ? `Duplicate Patient Detected: Mobile number ${normPhone} is already registered to ${duplicatePhoneMatch.full_name} (${duplicatePhoneMatch.medical_record_number}).`
+          : `Please complete all required fields (${count} ${count === 1 ? 'field needs' : 'fields need'} attention).`
+      );
+      const firstKey = Object.keys(errors)[0];
+      const el = document.getElementById(`reg-field-${firstKey}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      } else {
+        regFormTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    }
+
+    setFieldErrors({});
+    setRegLoading(true);
     try {
       const res = await patientService.registerPatient({
-        first_name: firstName,
-        last_name: lastName,
-        email: email || undefined,
-        phone_number: phoneNumber,
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        email: email.trim() || undefined,
+        phone_number: normPhone,
         primary_branch_id: currentBranch.id,
-        date_of_birth: dob || null,
+        date_of_birth: dob,
         gender,
         blood_group: bloodGroup,
-        address,
-        city,
-        state: stateName,
-        postal_code: postalCode,
-        emergency_contact_name: emergencyName,
-        emergency_contact_phone: emergencyPhone,
-        emergency_contact_relation: emergencyRelation,
+        address: address.trim(),
+        city: city.trim(),
+        state: stateName.trim(),
+        postal_code: postalCode.trim(),
+        emergency_contact_name: emergencyName.trim(),
+        emergency_contact_phone: normEmPhone,
+        emergency_contact_relation: emergencyRelation.trim(),
         allergies: allergiesText.split(',').map((s) => s.trim()).filter(Boolean),
         chronic_conditions: conditionsText.split(',').map((s) => s.trim()).filter(Boolean),
         past_medical_history: pastMedText.split(',').map((s) => s.trim()).filter(Boolean),
         past_surgical_history: pastSurgText.split(',').map((s) => s.trim()).filter(Boolean),
-        family_history: familyHistText,
-        social_history: socialHistText,
-        insurance_provider: insuranceProvider,
-        insurance_policy_number: policyNumber,
+        family_history: familyHistText.trim(),
+        social_history: socialHistText.trim(),
+        insurance_provider: insuranceProvider.trim(),
+        insurance_policy_number: policyNumber.trim(),
         referred_by_doctor: referredByDoctor.trim() || undefined,
-        referred_by_phone: referredByPhone.trim() || undefined,
+        referred_by_phone: normRefPhone || undefined,
         initial_consent_type: initialConsent,
-        initial_consent_notes: consentNotes,
+        initial_consent_notes: consentNotes.trim(),
       });
 
-      setRegSuccess(`Patient successfully registered! Medical Record Number: ${res.medical_record_number}`);
-      setTimeout(() => {
-        setShowRegisterModal(false);
-        setRegSuccess(null);
-        // Reset form
-        setFirstName('');
-        setLastName('');
-        setEmail('');
-        setPhoneNumber('');
-        setDob('');
-        setAddress('');
-        setCity('');
-        setStateName('');
-        setPostalCode('');
-        setEmergencyName('');
-        setEmergencyPhone('');
-        setEmergencyRelation('');
-        setReferredByDoctor('');
-        setReferredByPhone('');
-        setAllergiesText('');
-        setConditionsText('');
-        setPastMedText('');
-        setPastSurgText('');
-        setRegStep('IDENTITY');
-        fetchPatients();
-        fetchStats();
-      }, 2000);
+      resetRegistrationForm();
+      setRegSuccess({
+        message: `Patient registered successfully! Medical Record Number: ${res.medical_record_number}`,
+        mrn: res.medical_record_number,
+        patientId: res.id,
+      });
+      regFormTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      fetchPatients();
+      fetchStats();
     } catch (err: any) {
-      setRegError(parseApiError(err).message);
+      const data = err?.response?.data;
+      if (data?.field_errors && typeof data.field_errors === 'object') {
+        setFieldErrors(data.field_errors);
+      }
+      if (data?.code === 'DUPLICATE_PATIENT_PHONE' && data?.existing_patient) {
+        setDuplicatePhoneMatch(data.existing_patient);
+      }
+      const friendlyMsg = data?.error || parseApiError(err).message;
+      setRegError(friendlyMsg);
+      const focusKey = data?.field || (data?.field_errors ? Object.keys(data.field_errors)[0] : null);
+      if (focusKey) {
+        const el = document.getElementById(`reg-field-${focusKey}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus();
+        }
+      } else {
+        regFormTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     } finally {
       setRegLoading(false);
     }
@@ -533,42 +740,521 @@ export const PatientsPage: React.FC = () => {
         />
       )}
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+      <div ref={regFormTopRef} className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <Users className="w-6 h-6 text-cyan-600" />
-            {t('patients.title', 'Patient Management & Electronic Medical Records (EMR)')}
+            {activeView === 'REGISTER' && !isReadOnlyRole && canEditDemographics
+              ? 'Patient Registration & Demographics (EMPI)'
+              : t('patients.title', 'Patient Management & Electronic Medical Records (EMR)')}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Enterprise Master Patient Index (EMPI), Longitudinal Clinical Records, Duplicate Matching & Merging.
+            {activeView === 'REGISTER' && !isReadOnlyRole && canEditDemographics
+              ? 'Complete all required patient details below on one page. Duplicate phone numbers are automatically blocked.'
+              : 'Enterprise Master Patient Index (EMPI), Longitudinal Clinical Records, Duplicate Matching & Merging.'}
           </p>
         </div>
         {!isReadOnlyRole && canEditDemographics && (
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setActiveView('REGISTER')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                  activeView === 'REGISTER'
+                    ? 'bg-cyan-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" /> Register New Patient
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('DIRECTORY')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                  activeView === 'DIRECTORY'
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" /> Patient Directory ({totalCount})
+              </button>
+            </div>
             <button
               onClick={handleOpenDuplicates}
               className="px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 transition flex items-center gap-1.5 shadow-sm"
             >
-              <GitMerge className="w-4 h-4" /> {t('common.filter', 'Duplicate Review')}
+              <GitMerge className="w-4 h-4" /> Duplicate Review
               {stats && stats.potential_duplicates_count > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-bold text-[10px]">
                   {stats.potential_duplicates_count}
                 </span>
               )}
             </button>
-            <button
-              onClick={() => {
-                setRegStep('IDENTITY');
-                setShowRegisterModal(true);
-              }}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-600 text-white hover:bg-cyan-700 transition flex items-center gap-1.5 shadow-sm"
-            >
-              <Plus className="w-4 h-4" /> {t('patients.registerNew', 'Register New Patient')}
-            </button>
           </div>
         )}
       </div>
 
+      {/* SINGLE-PAGE SCROLLABLE PATIENT REGISTRATION FORM (Default opening view for Receptionist) */}
+      {activeView === 'REGISTER' && !isReadOnlyRole && canEditDemographics ? (
+        <div className="max-w-5xl mx-auto space-y-5 pb-10">
+          {regError && (
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-3 shadow-sm">
+              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div className="flex-1 space-y-1">
+                <div className="text-sm font-bold text-rose-900">Registration Cannot Be Submitted</div>
+                <div className="text-xs text-rose-800">{regError}</div>
+                {duplicatePhoneMatch && (
+                  <div className="pt-1.5 flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/staff/patients/${duplicatePhoneMatch.id}`)}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Open Existing Record ({duplicatePhoneMatch.medical_record_number})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchTerm(duplicatePhoneMatch.medical_record_number);
+                        setActiveView('DIRECTORY');
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-rose-300 hover:bg-rose-100 text-rose-800 text-xs font-semibold"
+                    >
+                      View in Directory
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {regSuccess && (
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-start gap-3">
+                <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-sm font-bold text-emerald-900">Patient Registered Successfully</div>
+                  <div className="text-xs text-emerald-800 mt-0.5">{regSuccess.message}</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {regSuccess.patientId && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/staff/patients/${regSuccess.patientId}`)}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> View Patient
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigate('/staff/appointments')}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold"
+                >
+                  Book OPD Appointment
+                </button>
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleRegisterPatient} noValidate className="space-y-5">
+            {/* Fast ABHA QR Scan & Share Auto-Fill */}
+            <div className="p-4 rounded-2xl bg-cyan-50/80 border border-cyan-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs text-cyan-900">
+                <QrCode className="w-5 h-5 text-cyan-600 shrink-0" />
+                <span>
+                  <strong>ABHA Scan &amp; Share:</strong> Auto-fill demographics from patient&apos;s ABHA QR code
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={abhaQrFileRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleAbhaQrImageUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => abhaQrFileRef.current?.click()}
+                  className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Upload ABHA QR
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    applyAbhaQrPayload(
+                      JSON.stringify({
+                        hidn: '12-3456-7890-1234',
+                        hid: 'riya.sharma@sbx',
+                        name: 'Riya Sharma',
+                        gender: 'F',
+                        dob: '15-08-1995',
+                        mobile: '9876543210',
+                      })
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold"
+                >
+                  Sample ABHA Fill
+                </button>
+              </div>
+            </div>
+            {abhaImportStatus && (
+              <div className="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                {abhaImportStatus}
+              </div>
+            )}
+
+            {/* SECTION 1: Demographics & Referral */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">1. Patient Demographics</h2>
+                  <p className="text-xs text-slate-500">All fields marked with <span className="text-rose-500 font-bold">*</span> are mandatory.</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                  Branch: {currentBranch?.name || 'Central Branch'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  id="reg-field-first_name"
+                  label="First Name"
+                  value={firstName}
+                  onChange={(e) => { setFirstName(e.target.value); clearFieldError('first_name'); }}
+                  placeholder="e.g. Ramesh"
+                  error={fieldErrors.first_name}
+                  required
+                />
+                <Input
+                  id="reg-field-last_name"
+                  label="Last Name"
+                  value={lastName}
+                  onChange={(e) => { setLastName(e.target.value); clearFieldError('last_name'); }}
+                  placeholder="e.g. Patel"
+                  error={fieldErrors.last_name}
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Input
+                  id="reg-field-date_of_birth"
+                  label="Date of Birth"
+                  type="date"
+                  max={new Date().toISOString().split('T')[0]}
+                  value={dob}
+                  onChange={(e) => { setDob(e.target.value); clearFieldError('date_of_birth'); }}
+                  error={fieldErrors.date_of_birth}
+                  required
+                />
+                <Select
+                  id="reg-field-gender"
+                  label="Gender"
+                  value={gender}
+                  onChange={(e) => { setGender(e.target.value as any); clearFieldError('gender'); }}
+                  error={fieldErrors.gender}
+                  required
+                  options={[
+                    { value: 'MALE', label: 'Male' },
+                    { value: 'FEMALE', label: 'Female' },
+                    { value: 'OTHER', label: 'Other' },
+                  ]}
+                />
+                <Select
+                  id="reg-field-blood_group"
+                  label="Blood Group"
+                  value={bloodGroup}
+                  onChange={(e) => { setBloodGroup(e.target.value); clearFieldError('blood_group'); }}
+                  error={fieldErrors.blood_group}
+                  required
+                  options={[
+                    { value: 'A+', label: 'A+' },
+                    { value: 'A-', label: 'A-' },
+                    { value: 'B+', label: 'B+' },
+                    { value: 'B-', label: 'B-' },
+                    { value: 'AB+', label: 'AB+' },
+                    { value: 'AB-', label: 'AB-' },
+                    { value: 'O+', label: 'O+' },
+                    { value: 'O-', label: 'O-' },
+                  ]}
+                />
+              </div>
+
+              {/* Referred By (Optional Doctor Referral Block) */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="text-xs font-bold text-slate-700">
+                  Referred By Doctor / Clinic <span className="font-normal text-slate-400">(Optional)</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Input
+                    id="reg-field-referred_by_doctor"
+                    label="Referred By (Doctor Name)"
+                    value={referredByDoctor}
+                    onChange={(e) => setReferredByDoctor(e.target.value)}
+                    placeholder="e.g. Dr. Srinivas Rao (Care Clinic)"
+                  />
+                  <Input
+                    id="reg-field-referred_by_phone"
+                    label="Referring Doctor Phone"
+                    type="tel"
+                    value={referredByPhone}
+                    onChange={(e) => { setReferredByPhone(e.target.value); clearFieldError('referred_by_phone'); }}
+                    placeholder="e.g. 9876543210"
+                    error={fieldErrors.referred_by_phone}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* SECTION 2: Address & Contact (with Live Duplicate Phone Prevention) */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-base font-bold text-slate-900">2. Address &amp; Contact Information</h2>
+                <p className="text-xs text-slate-500">Mobile phone number is checked in real time to prevent duplicate patient records.</p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <Input
+                    id="reg-field-phone_number"
+                    label="Mobile Phone Number (10 Digits)"
+                    type="tel"
+                    value={phoneNumber}
+                    onChange={(e) => { setPhoneNumber(e.target.value); clearFieldError('phone_number'); }}
+                    placeholder="e.g. 9876543210"
+                    error={fieldErrors.phone_number}
+                    required
+                  />
+                  {checkingPhone && (
+                    <p className="text-[11px] text-cyan-600 mt-1 flex items-center gap-1 font-medium">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Checking for duplicate phone number...
+                    </p>
+                  )}
+                  {!checkingPhone && !duplicatePhoneMatch && normalizePhoneDigits(phoneNumber).length === 10 && !fieldErrors.phone_number && (
+                    <p className="text-[11px] text-emerald-600 mt-1 flex items-center gap-1 font-medium">
+                      <CheckCircle className="w-3 h-3" /> Mobile number is available (no duplicate found)
+                    </p>
+                  )}
+                </div>
+                <Input
+                  id="reg-field-email"
+                  label="Email Address (Optional)"
+                  type="email"
+                  value={email}
+                  onChange={(e) => { setEmail(e.target.value); clearFieldError('email'); }}
+                  placeholder="patient@example.com"
+                  error={fieldErrors.email}
+                />
+              </div>
+
+              <Input
+                id="reg-field-address"
+                label="Residential Address"
+                value={address}
+                onChange={(e) => { setAddress(e.target.value); clearFieldError('address'); }}
+                placeholder="House / Flat / Street address"
+                error={fieldErrors.address}
+                required
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Input
+                  id="reg-field-city"
+                  label="City"
+                  value={city}
+                  onChange={(e) => { setCity(e.target.value); clearFieldError('city'); }}
+                  placeholder="e.g. Hyderabad"
+                  error={fieldErrors.city}
+                  required
+                />
+                <Input
+                  id="reg-field-state"
+                  label="State"
+                  value={stateName}
+                  onChange={(e) => { setStateName(e.target.value); clearFieldError('state'); }}
+                  placeholder="e.g. Telangana"
+                  error={fieldErrors.state}
+                  required
+                />
+                <Input
+                  id="reg-field-postal_code"
+                  label="Postal Code (PIN)"
+                  value={postalCode}
+                  onChange={(e) => { setPostalCode(e.target.value); clearFieldError('postal_code'); }}
+                  placeholder="e.g. 500081"
+                  error={fieldErrors.postal_code}
+                  required
+                />
+              </div>
+            </div>
+
+            {/* SECTION 3: Emergency Contact */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-base font-bold text-slate-900">3. Emergency Contact</h2>
+                <p className="text-xs text-slate-500">Mandatory person to notify in case of clinical emergency.</p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Input
+                  id="reg-field-emergency_contact_name"
+                  label="Emergency Contact Person"
+                  value={emergencyName}
+                  onChange={(e) => { setEmergencyName(e.target.value); clearFieldError('emergency_contact_name'); }}
+                  placeholder="e.g. Sunita Patel"
+                  error={fieldErrors.emergency_contact_name}
+                  required
+                />
+                <Input
+                  id="reg-field-emergency_contact_relation"
+                  label="Relationship to Patient"
+                  value={emergencyRelation}
+                  onChange={(e) => { setEmergencyRelation(e.target.value); clearFieldError('emergency_contact_relation'); }}
+                  placeholder="e.g. Spouse / Mother / Brother"
+                  error={fieldErrors.emergency_contact_relation}
+                  required
+                />
+                <Input
+                  id="reg-field-emergency_contact_phone"
+                  label="Emergency Phone Number (10 Digits)"
+                  type="tel"
+                  value={emergencyPhone}
+                  onChange={(e) => { setEmergencyPhone(e.target.value); clearFieldError('emergency_contact_phone'); }}
+                  placeholder="e.g. 9876543219"
+                  error={fieldErrors.emergency_contact_phone}
+                  required
+                />
+              </div>
+            </div>
+
+            {/* SECTION 4: Medical History (Optional) */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-base font-bold text-slate-900">
+                  4. Medical History <span className="text-xs font-normal text-slate-400">(Optional)</span>
+                </h2>
+                <p className="text-xs text-slate-500">Record known allergies, chronic illnesses, or past surgeries if reported by the patient.</p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Known Drug & Food Allergies (comma-separated)"
+                  value={allergiesText}
+                  onChange={(e) => setAllergiesText(e.target.value)}
+                  placeholder="e.g. Penicillin, Sulfa drugs, Peanuts"
+                />
+                <Input
+                  label="Chronic Medical Conditions (comma-separated)"
+                  value={conditionsText}
+                  onChange={(e) => setConditionsText(e.target.value)}
+                  placeholder="e.g. Hypertension, Type 2 Diabetes, Asthma"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Past Illnesses"
+                  value={pastMedText}
+                  onChange={(e) => setPastMedText(e.target.value)}
+                  placeholder="e.g. Jaundice (2019)"
+                />
+                <Input
+                  label="Past Surgeries"
+                  value={pastSurgText}
+                  onChange={(e) => setPastSurgText(e.target.value)}
+                  placeholder="e.g. Appendectomy (2016)"
+                />
+              </div>
+            </div>
+
+            {/* SECTION 5: Insurance & Informed Consent */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-base font-bold text-slate-900">5. Insurance &amp; Informed Consent</h2>
+                <p className="text-xs text-slate-500">Optional insurance/TPA coverage and standard hospital treatment consent.</p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Insurance / TPA Provider (Optional)"
+                  value={insuranceProvider}
+                  onChange={(e) => setInsuranceProvider(e.target.value)}
+                  placeholder="e.g. Star Health / ICICI Lombard"
+                />
+                <Input
+                  label="Policy / Card Number (Optional)"
+                  value={policyNumber}
+                  onChange={(e) => setPolicyNumber(e.target.value)}
+                  placeholder="e.g. POL-8823901"
+                />
+              </div>
+
+              <Select
+                label="Initial Informed Consent"
+                value={initialConsent}
+                onChange={(e) => setInitialConsent(e.target.value)}
+                required
+                options={[
+                  { value: 'GENERAL_TREATMENT', label: 'General Medical Treatment & Hospital Care' },
+                  { value: 'SURGERY_ANESTHESIA', label: 'Surgical & Anesthetic Consent' },
+                  { value: 'DATA_SHARING', label: 'Health Records & Telemedicine Consent' },
+                ]}
+              />
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Consent Documentation Notes (Optional)
+                </label>
+                <textarea
+                  value={consentNotes}
+                  onChange={(e) => setConsentNotes(e.target.value)}
+                  placeholder="Patient or authorized surrogate signed standard hospital admission consent..."
+                  className="w-full h-20 p-3 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-500/15"
+                />
+              </div>
+            </div>
+
+            {/* Submit Bar */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-slate-500">
+                {duplicatePhoneMatch ? (
+                  <span className="text-rose-600 font-bold">
+                    Submission blocked: Duplicate phone number detected ({duplicatePhoneMatch.medical_record_number}).
+                  </span>
+                ) : (
+                  <span>Please review all mandatory (*) fields before submitting patient registration.</span>
+                )}
+              </div>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={resetRegistrationForm}
+                  disabled={regLoading}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition"
+                >
+                  Clear Form
+                </button>
+                <button
+                  type="submit"
+                  disabled={regLoading || Boolean(duplicatePhoneMatch)}
+                  className="px-6 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs sm:text-sm font-bold shadow-sm transition disabled:opacity-50 inline-flex items-center gap-2"
+                >
+                  {regLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{regLoading ? 'Registering Patient...' : 'Complete Patient Registration'}</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      ) : (
+        <>
       {/* KPI Stats Calculated from Persistent Database Records */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <StatCard
@@ -701,481 +1387,8 @@ export const PatientsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Patient Registration Modal (Multi-Tab) */}
-      <Modal
-        isOpen={showRegisterModal}
-        onClose={() => setShowRegisterModal(false)}
-        title="Patient Registration & Demographics (EMPI)"
-        size="lg"
-      >
-        <div className="space-y-4">
-          {regError && <AlertBanner title="Registration Error" message={regError} variant="error" />}
-          {regSuccess && <AlertBanner title="Success" message={regSuccess} variant="success" />}
-
-          {/* Registration Step Navigation */}
-          <div className="flex border-b border-slate-200 pb-2 gap-2 overflow-x-auto text-xs">
-            <button
-              type="button"
-              onClick={() => setRegStep('IDENTITY')}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-                regStep === 'IDENTITY' ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              1. Demographics
-            </button>
-            <button
-              type="button"
-              onClick={() => setRegStep('CONTACT')}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-                regStep === 'CONTACT' ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              2. Address & Contact
-            </button>
-            <button
-              type="button"
-              onClick={() => setRegStep('EMERGENCY')}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-                regStep === 'EMERGENCY' ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              3. Emergency Contact
-            </button>
-            <button
-              type="button"
-              onClick={() => setRegStep('CLINICAL')}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-                regStep === 'CLINICAL' ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              4. Medical History
-            </button>
-            <button
-              type="button"
-              onClick={() => setRegStep('CONSENT')}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-                regStep === 'CONSENT' ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              5. Insurance & Consent
-            </button>
-          </div>
-
-          <form onSubmit={handleRegisterPatient} className="space-y-4">
-            {/* Step 1: Demographics */}
-            {regStep === 'IDENTITY' && (
-              <div className="space-y-3">
-                {/* Fast ABHA QR Scan & Share Auto-Fill */}
-                <div className="p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/30 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs text-cyan-200">
-                    <QrCode className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <span><strong>ABHA Scan &amp; Share:</strong> Auto-fill demographics from patient&apos;s ABHA QR</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      ref={abhaQrFileRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleAbhaQrImageUpload}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => abhaQrFileRef.current?.click()}
-                      className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-[11px] font-semibold inline-flex items-center gap-1"
-                    >
-                      <Upload className="w-3 h-3" /> Upload ABHA QR
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        applyAbhaQrPayload(
-                          JSON.stringify({
-                            hidn: '12-3456-7890-1234',
-                            hid: 'riya.sharma@sbx',
-                            name: 'Riya Sharma',
-                            gender: 'F',
-                            dob: '15-08-1995',
-                            mobile: '9876543210',
-                          })
-                        )
-                      }
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-semibold"
-                    >
-                      Sample ABHA Fill
-                    </button>
-                  </div>
-                </div>
-                {abhaImportStatus && (
-                  <div className="px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] font-medium">
-                    {abhaImportStatus}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">First Name *</label>
-                    <Input
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="e.g. Ramesh"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Last Name</label>
-                    <Input
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      placeholder="e.g. Patel"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Date of Birth</label>
-                    <Input
-                      type="date"
-                      value={dob}
-                      onChange={(e) => setDob(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Gender *</label>
-                    <Select
-                      value={gender}
-                      onChange={(e) => setGender(e.target.value as any)}
-                      options={[
-                        { value: 'MALE', label: 'Male' },
-                        { value: 'FEMALE', label: 'Female' },
-                        { value: 'OTHER', label: 'Other' },
-                      ]}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Blood Group</label>
-                    <Select
-                      value={bloodGroup}
-                      onChange={(e) => setBloodGroup(e.target.value)}
-                      options={[
-                        { value: 'A+', label: 'A+' },
-                        { value: 'A-', label: 'A-' },
-                        { value: 'B+', label: 'B+' },
-                        { value: 'B-', label: 'B-' },
-                        { value: 'AB+', label: 'AB+' },
-                        { value: 'AB-', label: 'AB-' },
-                        { value: 'O+', label: 'O+' },
-                        { value: 'O-', label: 'O-' },
-                      ]}
-                    />
-                  </div>
-                </div>
-
-                {/* Referred By (Optional Doctor Referral Block) */}
-                <div className="p-3.5 rounded-xl bg-slate-950/90 border border-cyan-500/25 space-y-2.5">
-                  <div className="text-xs font-semibold text-cyan-300">
-                    Referred By Doctor / Clinic (Optional)
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs text-slate-300 font-medium block mb-1">
-                        Referred By (Doctor Name)
-                      </label>
-                      <Input
-                        value={referredByDoctor}
-                        onChange={(e) => setReferredByDoctor(e.target.value)}
-                        placeholder="e.g. Dr. Srinivas Rao (Care Clinic)"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs text-slate-300 font-medium block mb-1">
-                        Referring Doctor Phone
-                      </label>
-                      <Input
-                        type="tel"
-                        value={referredByPhone}
-                        onChange={(e) => setReferredByPhone(e.target.value)}
-                        placeholder="e.g. 9876543210"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
-                  <p className="font-semibold text-slate-300">Hospital Facility:</p>
-                  <span>{currentBranch?.name || 'Default Central Branch'} (Primary Enrollment)</span>
-                </div>
-
-                <div className="flex justify-end pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setRegStep('CONTACT')}
-                    className="px-4 py-2 text-xs font-bold rounded-xl bg-cyan-500 text-slate-950 hover:bg-cyan-400 transition"
-                  >
-                    Next: Address & Contact →
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Step 2: Contact */}
-            {regStep === 'CONTACT' && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Mobile Phone Number</label>
-                    <Input
-                      value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value)}
-                      placeholder="e.g. 9876543210"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Email (Optional)</label>
-                    <Input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="patient@example.com"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs text-slate-300 font-medium block mb-1">Residential Address</label>
-                  <Input
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="House / Flat / Street address"
-                  />
-                </div>
-
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">City</label>
-                    <Input
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      placeholder="e.g. Mumbai"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">State</label>
-                    <Input
-                      value={stateName}
-                      onChange={(e) => setStateName(e.target.value)}
-                      placeholder="e.g. Maharashtra"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Postal Code (PIN)</label>
-                    <Input
-                      value={postalCode}
-                      onChange={(e) => setPostalCode(e.target.value)}
-                      placeholder="e.g. 400053"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex justify-between pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setRegStep('IDENTITY')}
-                    className="px-3 py-1.5 text-xs text-slate-400 hover:text-white"
-                  >
-                    ← Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRegStep('EMERGENCY')}
-                    className="px-4 py-2 text-xs font-bold rounded-xl bg-cyan-500 text-slate-950 hover:bg-cyan-400 transition"
-                  >
-                    Next: Emergency Contact →
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Step 3: Emergency Contact */}
-            {regStep === 'EMERGENCY' && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Emergency Contact Person</label>
-                    <Input
-                      value={emergencyName}
-                      onChange={(e) => setEmergencyName(e.target.value)}
-                      placeholder="e.g. Sunita Patel"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Relationship to Patient</label>
-                    <Input
-                      value={emergencyRelation}
-                      onChange={(e) => setEmergencyRelation(e.target.value)}
-                      placeholder="e.g. Spouse / Mother / Brother"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs text-slate-300 font-medium block mb-1">Emergency Phone Number</label>
-                  <Input
-                    value={emergencyPhone}
-                    onChange={(e) => setEmergencyPhone(e.target.value)}
-                    placeholder="e.g. 9876543219"
-                  />
-                </div>
-
-                <div className="flex justify-between pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setRegStep('CONTACT')}
-                    className="px-3 py-1.5 text-xs text-slate-400 hover:text-white"
-                  >
-                    ← Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRegStep('CLINICAL')}
-                    className="px-4 py-2 text-xs font-bold rounded-xl bg-cyan-500 text-slate-950 hover:bg-cyan-400 transition"
-                  >
-                    Next: Medical History →
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Step 4: Clinical History */}
-            {regStep === 'CLINICAL' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs text-rose-300 font-medium block mb-1">
-                    Known Drug & Food Allergies (comma-separated)
-                  </label>
-                  <Input
-                    value={allergiesText}
-                    onChange={(e) => setAllergiesText(e.target.value)}
-                    placeholder="e.g. Penicillin, Sulfa drugs, Peanuts"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs text-amber-300 font-medium block mb-1">
-                    Chronic Medical Conditions (comma-separated)
-                  </label>
-                  <Input
-                    value={conditionsText}
-                    onChange={(e) => setConditionsText(e.target.value)}
-                    placeholder="e.g. Hypertension, Type 2 Diabetes, Asthma"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Past Illnesses</label>
-                    <Input
-                      value={pastMedText}
-                      onChange={(e) => setPastMedText(e.target.value)}
-                      placeholder="e.g. Jaundice (2019)"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Past Surgeries</label>
-                    <Input
-                      value={pastSurgText}
-                      onChange={(e) => setPastSurgText(e.target.value)}
-                      placeholder="e.g. Appendectomy (2016)"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex justify-between pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setRegStep('EMERGENCY')}
-                    className="px-3 py-1.5 text-xs text-slate-400 hover:text-white"
-                  >
-                    ← Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRegStep('CONSENT')}
-                    className="px-4 py-2 text-xs font-bold rounded-xl bg-cyan-500 text-slate-950 hover:bg-cyan-400 transition"
-                  >
-                    Next: Insurance & Consent →
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Step 5: Insurance & Consent */}
-            {regStep === 'CONSENT' && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Insurance / TPA Provider</label>
-                    <Input
-                      value={insuranceProvider}
-                      onChange={(e) => setInsuranceProvider(e.target.value)}
-                      placeholder="e.g. Star Health / ICICI Lombard"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-300 font-medium block mb-1">Policy / Card Number</label>
-                    <Input
-                      value={policyNumber}
-                      onChange={(e) => setPolicyNumber(e.target.value)}
-                      placeholder="e.g. POL-8823901"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs text-slate-300 font-medium block mb-1">Initial Informed Consent</label>
-                  <Select
-                    value={initialConsent}
-                    onChange={(e) => setInitialConsent(e.target.value)}
-                    options={[
-                      { value: 'GENERAL_TREATMENT', label: 'General Medical Treatment & Hospital Care' },
-                      { value: 'SURGERY_ANESTHESIA', label: 'Surgical & Anesthetic Consent' },
-                      { value: 'DATA_SHARING', label: 'Health Records & Telemedicine Consent' },
-                    ]}
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs text-slate-300 font-medium block mb-1">Consent Documentation Notes</label>
-                  <textarea
-                    value={consentNotes}
-                    onChange={(e) => setConsentNotes(e.target.value)}
-                    placeholder="Patient or authorized surrogate signed standard hospital admission consent..."
-                    className="w-full h-16 p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-
-                <div className="flex justify-between items-center pt-3 border-t border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setRegStep('CLINICAL')}
-                    className="px-3 py-1.5 text-xs text-slate-400 hover:text-white"
-                  >
-                    ← Back
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={regLoading}
-                    className="px-5 py-2 text-xs font-bold rounded-xl bg-cyan-500 text-slate-950 hover:bg-cyan-400 transition shadow-lg shadow-cyan-500/20"
-                  >
-                    {regLoading ? 'Registering Patient...' : 'Complete Patient Registration'}
-                  </button>
-                </div>
-              </div>
-            )}
-          </form>
-        </div>
-      </Modal>
+        </>
+      )}
 
       {/* Duplicate Patient Review & Authorized Merge Modal */}
       <Modal
