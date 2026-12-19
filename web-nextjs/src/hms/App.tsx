@@ -17,6 +17,8 @@ import { PatientAppointmentsPage } from './pages/patient/PatientAppointmentsPage
 import { PatientPrescriptionsPage } from './pages/patient/PatientPrescriptionsPage';
 import { PatientLabReportsPage } from './pages/patient/PatientLabReportsPage';
 import { PatientBillingPage } from './pages/patient/PatientBillingPage';
+import { PatientComplaintsPage } from './pages/patient/PatientComplaintsPage';
+import { StaffComplaintsPage } from './pages/staff/StaffComplaintsPage';
 import { StaffLoginPage } from './pages/staff/StaffLoginPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { WaitingLoungeDisplayPage } from './pages/public/WaitingLoungeDisplayPage';
@@ -139,6 +141,7 @@ export const App: React.FC = () => {
               <Route path="prescriptions" element={<PatientPrescriptionsPage />} />
               <Route path="lab-reports" element={<PatientLabReportsPage />} />
               <Route path="billing" element={<PatientBillingPage />} />
+              <Route path="complaints" element={<PatientComplaintsPage />} />
               <Route path="voice-translation" element={<VoiceTranslationPage />} />
               <Route path="lounge-tv" element={<LoungeTVPage />} />
               <Route path="" element={<Navigate to="dashboard" replace />} />
@@ -286,6 +289,7 @@ export const App: React.FC = () => {
               <Route path="voice-translation" element={<VoiceTranslationPage />} />
               <Route path="lounge-tv" element={<LoungeTVPage isStaffView={true} />} />
               <Route path="served-hospitals" element={<ServedHospitalsMetricsPage />} />
+              <Route path="complaints" element={<StaffComplaintsPage />} />
 
               {/* Default redirect to Dashboard */}
               <Route path="" element={<Navigate to="dashboard" replace />} />

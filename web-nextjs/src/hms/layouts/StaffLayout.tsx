@@ -163,7 +163,8 @@ export const StaffLayout: React.FC = () => {
       if (
         !location.pathname.startsWith('/staff/doctor-workspace') &&
         !location.pathname.startsWith('/staff/voice-translation') &&
-        !location.pathname.startsWith('/staff/lounge-tv')
+        !location.pathname.startsWith('/staff/lounge-tv') &&
+        !(role === 'MEDICAL_DIRECTOR' && location.pathname.startsWith('/staff/complaints'))
       ) {
         navigate('/staff/doctor-workspace', { replace: true });
       }
@@ -231,6 +232,7 @@ export const StaffLayout: React.FC = () => {
         { label: '3. OPD & Appointments', translationKey: 'navigation.appointments', path: '/staff/appointments', icon: Stethoscope, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE', 'RECEPTIONIST'] },
         { label: '4. Emergency & Casualty', translationKey: 'navigation.emergency', path: '/staff/emergency', icon: Flame, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE'] },
         { label: '5. IPD & Admissions', translationKey: 'navigation.admissions', path: '/staff/admissions', icon: Bed, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE', 'RECEPTIONIST'] },
+        { label: 'Log Patient Complaint', translationKey: 'navigation.logComplaint', path: '/staff/complaints', icon: ShieldAlert, roles: ['RECEPTIONIST'] },
         { label: 'Voice Translation', translationKey: 'navigation.voiceTranslation', path: '/staff/voice-translation', icon: Languages },
       ],
     },
@@ -291,7 +293,7 @@ export const StaffLayout: React.FC = () => {
       { label: '6. Financial Management', translationKey: 'navigation.financialManagement', path: '/staff/branch-manager?tab=finances', icon: DollarSign },
       { label: '7. Pharmacy and Inventory', translationKey: 'navigation.pharmacyInventory', path: '/staff/branch-manager?tab=pharmacy_inventory', icon: Pill },
       { label: '8. Laboratory and Diagnostics', translationKey: 'navigation.laboratoryDiagnostics', path: '/staff/branch-manager?tab=diagnostics', icon: Layers },
-      { label: '9. Complaints Management', translationKey: 'navigation.complaintsManagement', path: '/staff/branch-manager?tab=complaints', icon: ShieldAlert },
+      { label: '9. Patient Complaints & Escalations', translationKey: 'navigation.complaintsManagement', path: '/staff/complaints', icon: ShieldAlert },
       { label: '10. Maintenance Management', translationKey: 'navigation.maintenanceManagement', path: '/staff/branch-manager?tab=maintenance', icon: Wrench },
       { label: '11. Insurance and Corporate Billing', translationKey: 'navigation.insuranceBilling', path: '/staff/branch-manager?tab=insurance', icon: ShieldCheck },
       { label: '12. Reports and Analytics', translationKey: 'navigation.reportsAnalytics', path: '/staff/branch-manager?tab=reports', icon: BarChart3 },
@@ -317,6 +319,7 @@ export const StaffLayout: React.FC = () => {
       { label: 'Department Performance', translationKey: 'navigation.departmentPerformance', path: '/staff/department-head?tab=performance', icon: TrendingUp },
       { label: 'Operational Issues', translationKey: 'navigation.operationalIssues', path: '/staff/department-head?tab=issues', icon: AlertOctagon },
       { label: 'Reports & Analytics', translationKey: 'navigation.departmentReports', path: '/staff/department-head?tab=reports', icon: FileText },
+      { label: 'Patient Complaints', translationKey: 'navigation.complaints', path: '/staff/complaints', icon: ShieldAlert },
       { label: 'Alerts & Notices', translationKey: 'navigation.deptAlerts', path: '/staff/department-head?tab=notifications', icon: Bell },
     ],
   };
@@ -403,6 +406,7 @@ export const StaffLayout: React.FC = () => {
       { label: 'Performance Appraisals', translationKey: 'navigation.performanceAppraisals', path: '/staff/hr-management?tab=appraisals', icon: Award },
       { label: 'Training & Development', translationKey: 'navigation.trainingDevelopment', path: '/staff/hr-management?tab=training', icon: GraduationCap },
       { label: 'Grievance Redressal', translationKey: 'navigation.grievanceRedressal', path: '/staff/hr-management?tab=grievances', icon: AlertOctagon },
+      { label: 'Patient Complaints', translationKey: 'navigation.complaints', path: '/staff/complaints', icon: ShieldAlert },
       { label: 'Credentials & Compliance', translationKey: 'navigation.credentialsCompliance', path: '/staff/hr-management?tab=documents', icon: FileCheck },
       { label: 'Exit & Offboarding', translationKey: 'navigation.exitOffboarding', path: '/staff/hr-management?tab=exits', icon: UserMinus },
       { label: 'Reports & Analytics', translationKey: 'navigation.reportsAnalytics', path: '/staff/hr-management?tab=reports', icon: FileText },
@@ -511,6 +515,12 @@ export const StaffLayout: React.FC = () => {
         path: '/staff/demo-requests',
         icon: Calendar,
       },
+      {
+        label: 'Escalated Complaints',
+        translationKey: 'navigation.complaints',
+        path: '/staff/complaints',
+        icon: ShieldAlert,
+      },
     ],
   };
 
@@ -530,6 +540,12 @@ export const StaffLayout: React.FC = () => {
         translationKey: 'navigation.voiceTranslation',
         path: '/staff/voice-translation',
         icon: Languages,
+      },
+      {
+        label: 'Patient Complaints',
+        translationKey: 'navigation.complaints',
+        path: '/staff/complaints',
+        icon: ShieldAlert,
       },
     ],
   };
@@ -562,6 +578,12 @@ export const StaffLayout: React.FC = () => {
         translationKey: 'navigation.reportsFinance',
         path: '/staff/reports?tab=FINANCE',
         icon: DollarSign,
+      },
+      {
+        label: 'Patient Complaints',
+        translationKey: 'navigation.complaints',
+        path: '/staff/complaints',
+        icon: ShieldAlert,
       },
       {
         label: 'Settings & Audit Trail',

@@ -10,6 +10,7 @@ import {
   PhoneCall,
   UserCheck,
   Languages,
+  MessageSquareWarning,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
@@ -29,6 +30,7 @@ export const PatientLayout: React.FC = () => {
     { label: 'Digital Prescriptions', translationKey: 'navigation.prescriptionsTab', path: '/patient/prescriptions', icon: Pill },
     { label: 'Diagnostic Reports', translationKey: 'navigation.labReportsTab', path: '/patient/lab-reports', icon: FileText },
     { label: 'Billing & Invoices', translationKey: 'navigation.billingTab', path: '/patient/billing', icon: CreditCard },
+    { label: 'Complaints', translationKey: 'navigation.complaints', path: '/patient/complaints', icon: MessageSquareWarning },
     { label: 'Voice Translation', translationKey: 'navigation.voiceTranslation', path: '/patient/voice-translation', icon: Languages },
   ];
 

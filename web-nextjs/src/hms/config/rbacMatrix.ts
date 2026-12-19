@@ -416,6 +416,18 @@ export function canAccessRoute(
       return allowedModules.includes(matchedCustom.module);
     }
   }
+  if (pathname.startsWith('/staff/complaints')) {
+    return [
+      'SUPER_ADMIN',
+      'PLATFORM_SUPER_ADMIN',
+      'HOSPITAL_ADMIN',
+      'BRANCH_MANAGER',
+      'MEDICAL_DIRECTOR',
+      'DEPARTMENT_HEAD',
+      'HR_MANAGER',
+      'RECEPTIONIST',
+    ].includes(role);
+  }
   if (role === 'DOCTOR' || role === 'MEDICAL_DIRECTOR') {
     return (
       pathname.startsWith('/staff/doctor-workspace') ||
