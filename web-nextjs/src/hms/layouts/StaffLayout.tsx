@@ -235,7 +235,7 @@ export const StaffLayout: React.FC = () => {
         { label: '3. OPD & Appointments', translationKey: 'navigation.appointments', path: '/staff/appointments', icon: Stethoscope, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE', 'RECEPTIONIST'] },
         { label: '4. Emergency & Casualty', translationKey: 'navigation.emergency', path: '/staff/emergency', icon: Flame, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE'] },
         { label: '5. IPD & Admissions', translationKey: 'navigation.admissions', path: '/staff/admissions', icon: Bed, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE', 'RECEPTIONIST'] },
-        { label: '6. Billing & EOD Desk', translationKey: 'navigation.receptionBilling', path: '/staff/reception-billing', icon: DollarSign, roles: ['RECEPTIONIST'] },
+        { label: 'Billing & EOD Desk', translationKey: 'navigation.receptionBilling', path: '/staff/reception-billing', icon: DollarSign, roles: ['RECEPTIONIST'] },
         { label: 'Log Patient Complaint', translationKey: 'navigation.logComplaint', path: '/staff/complaints', icon: ShieldAlert, roles: ['RECEPTIONIST'] },
         { label: 'Voice Translation', translationKey: 'navigation.voiceTranslation', path: '/staff/voice-translation', icon: Languages },
       ],
