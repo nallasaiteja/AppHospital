@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { ipdService, authService } from '../../services/api';
 import { parseApiError } from '../../utils/errorHandler';
+import { isValidIndianMobile, isMeaningfulText } from '../../utils/formValidators';
 import {
   InpatientAdmission,
   Bed,
@@ -218,9 +219,21 @@ export const AdmissionsPage: React.FC = () => {
     if (!reqPriority) missingFields.push('Admission Priority');
     if (!reqWardType) missingFields.push('Requested Ward Type');
     if (!reqDoctorId) missingFields.push('Admitting Consultant Doctor');
-    if (!reqDiagnosis.trim()) missingFields.push('Provisional Diagnosis & Clinical Indication');
-    if (!reqExpectedStayDays || parseInt(reqExpectedStayDays, 10) < 1) {
-      missingFields.push('Expected Stay (Days)');
+    if (!reqDiagnosis.trim() || !isMeaningfulText(reqDiagnosis, 4)) {
+      missingFields.push('Provisional Diagnosis & Clinical Indication (enter meaningful clinical text, min 4 chars)');
+    }
+    const stayDays = parseInt(reqExpectedStayDays, 10);
+    if (!reqExpectedStayDays || Number.isNaN(stayDays) || stayDays < 1 || stayDays > 365) {
+      missingFields.push('Expected Stay (must be 1 to 365 days)');
+    }
+    if (reqDepositAmount !== '' && (Number.isNaN(Number(reqDepositAmount)) || Number(reqDepositAmount) < 0)) {
+      missingFields.push('Admission Advance Deposit (cannot be negative)');
+    }
+    if (reqReferredByDoctor.trim() && !isMeaningfulText(reqReferredByDoctor, 2)) {
+      missingFields.push('Referred By Doctor Name (enter a valid name)');
+    }
+    if (reqReferredByPhone.trim() && !isValidIndianMobile(reqReferredByPhone)) {
+      missingFields.push('Referring Doctor Phone (valid 10-digit mobile starting with 6–9)');
     }
 
     if (missingFields.length > 0) {

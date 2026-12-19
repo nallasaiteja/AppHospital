@@ -71,6 +71,7 @@ import { RequestDemoPage } from './pages/saas/RequestDemoPage';
 import { DemoRequestsInboxPage } from './pages/saas/DemoRequestsInboxPage';
 import { ServedHospitalsMetricsPage } from './pages/saas/ServedHospitalsMetricsPage';
 import { AbdmHubPage } from './pages/staff/AbdmHubPage';
+import { ReceptionBillingPage } from './pages/staff/ReceptionBillingPage';
 
 const NativeShellBridge: React.FC = () => {
   const navigate = useNavigate();
@@ -228,6 +229,7 @@ export const App: React.FC = () => {
 
               {/* 12. Billing & Payments */}
               <Route path="billing" element={<BillingPage />} />
+              <Route path="reception-billing" element={<ReceptionBillingPage />} />
               <Route path="pricing-tariffs" element={<HospitalPricingTariffPage />} />
 
               {/* 13. Insurance & Corporate Billing */}

@@ -235,6 +235,7 @@ export const StaffLayout: React.FC = () => {
         { label: '3. OPD & Appointments', translationKey: 'navigation.appointments', path: '/staff/appointments', icon: Stethoscope, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE', 'RECEPTIONIST'] },
         { label: '4. Emergency & Casualty', translationKey: 'navigation.emergency', path: '/staff/emergency', icon: Flame, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE'] },
         { label: '5. IPD & Admissions', translationKey: 'navigation.admissions', path: '/staff/admissions', icon: Bed, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE', 'RECEPTIONIST'] },
+        { label: '6. Billing & EOD Desk', translationKey: 'navigation.receptionBilling', path: '/staff/reception-billing', icon: DollarSign, roles: ['RECEPTIONIST'] },
         { label: 'Log Patient Complaint', translationKey: 'navigation.logComplaint', path: '/staff/complaints', icon: ShieldAlert, roles: ['RECEPTIONIST'] },
         { label: 'Voice Translation', translationKey: 'navigation.voiceTranslation', path: '/staff/voice-translation', icon: Languages },
       ],
@@ -893,7 +894,11 @@ export const StaffLayout: React.FC = () => {
                   const isIpdAnalyticsActive =
                     location.pathname === '/staff/admissions' &&
                     new URLSearchParams(location.search).get('view') === 'analytics';
-                  const isAnyAnalyticsActive = isOpdAnalyticsActive || isIpdAnalyticsActive;
+                  const isBillingAnalyticsActive =
+                    location.pathname === '/staff/reception-billing' &&
+                    new URLSearchParams(location.search).get('view') === 'analytics';
+                  const isAnyAnalyticsActive =
+                    isOpdAnalyticsActive || isIpdAnalyticsActive || isBillingAnalyticsActive;
                   const isSubmenuOpen = showReportsSubmenu || isAnyAnalyticsActive;
 
                   return (
@@ -969,12 +974,25 @@ export const StaffLayout: React.FC = () => {
                             <Bed className="w-3.5 h-3.5 shrink-0" />
                             <span>IPD Analytics</span>
                           </Link>
+                          <Link
+                            to="/staff/reception-billing?view=analytics"
+                            onClick={() => setIsMobileDrawerOpen(false)}
+                            className={clsx(
+                              'flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all',
+                              isBillingAnalyticsActive
+                                ? 'bg-cyan-600 text-white font-semibold shadow-sm'
+                                : 'text-slate-700 hover:text-cyan-800 hover:bg-cyan-50'
+                            )}
+                          >
+                            <DollarSign className="w-3.5 h-3.5 shrink-0" />
+                            <span>Billing &amp; Analytics</span>
+                          </Link>
                         </div>
                       )}
 
                       {/* Collapsed Desktop Sidebar Flyout Submenu */}
                       {!isSidebarOpen && !isMobileDrawerOpen && (
-                        <div className="hidden group-hover/reports:block absolute left-full top-0 ml-2 w-48 p-2 rounded-xl bg-white border border-slate-200 shadow-xl z-50 space-y-1">
+                        <div className="hidden group-hover/reports:block absolute left-full top-0 ml-2 w-52 p-2 rounded-xl bg-white border border-slate-200 shadow-xl z-50 space-y-1">
                           <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                             Reports &amp; Analytics
                           </div>
@@ -1001,6 +1019,18 @@ export const StaffLayout: React.FC = () => {
                           >
                             <Bed className="w-3.5 h-3.5 shrink-0" />
                             <span>IPD Analytics</span>
+                          </Link>
+                          <Link
+                            to="/staff/reception-billing?view=analytics"
+                            className={clsx(
+                              'flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition',
+                              isBillingAnalyticsActive
+                                ? 'bg-cyan-600 text-white font-semibold'
+                                : 'text-slate-700 hover:bg-cyan-50 hover:text-cyan-800'
+                            )}
+                          >
+                            <DollarSign className="w-3.5 h-3.5 shrink-0" />
+                            <span>Billing &amp; Analytics</span>
                           </Link>
                         </div>
                       )}

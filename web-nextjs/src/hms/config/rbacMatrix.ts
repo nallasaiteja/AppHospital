@@ -417,6 +417,20 @@ export function canAccessRoute(
       return allowedModules.includes(matchedCustom.module);
     }
   }
+  if (pathname.startsWith('/staff/reception-billing')) {
+    return [
+      'RECEPTIONIST',
+      'BILLING_EXECUTIVE',
+      'CASHIER',
+      'HOSPITAL_ADMIN',
+      'BRANCH_MANAGER',
+      'FINANCE_MANAGER',
+      'ACCOUNTANT',
+      'AUDITOR',
+      'SUPER_ADMIN',
+      'PLATFORM_SUPER_ADMIN',
+    ].includes(role);
+  }
   if (pathname.startsWith('/staff/complaints')) {
     return [
       'SUPER_ADMIN',

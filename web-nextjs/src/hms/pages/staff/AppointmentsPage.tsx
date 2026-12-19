@@ -11,6 +11,16 @@ import api, { opdService, clinicalService, authService, pharmacyService, patient
 import { VoicePrescriptionModal, StructuredPrescriptionItem } from '../../components/clinical/VoicePrescriptionModal';
 import { parseApiError } from '../../utils/errorHandler';
 import { getLocalTodayDateString } from '../../utils/dateUtils';
+import {
+  normalizeIndianPhone,
+  isValidPersonName,
+  isValidPlaceOrRelation,
+  isValidIndianMobile,
+  isValidAadhaar,
+  isValidPinCode,
+  validateDob,
+  isMeaningfulText,
+} from '../../utils/formValidators';
 import { DataTable, Column } from '../../components/common/DataTable';
 import { StatCard } from '../../components/common/StatCard';
 import { Badge } from '../../components/common/Badge';
@@ -104,6 +114,15 @@ export const AppointmentsPage: React.FC = () => {
   const [quickGender, setQuickGender] = useState<'MALE' | 'FEMALE' | 'OTHER'>('MALE');
   const [quickBloodGroup, setQuickBloodGroup] = useState<string>('O+');
   const [quickDob, setQuickDob] = useState<string>('');
+  const [quickAadhaar, setQuickAadhaar] = useState<string>('');
+  const [quickAddress, setQuickAddress] = useState<string>('');
+  const [quickCity, setQuickCity] = useState<string>('');
+  const [quickState, setQuickState] = useState<string>('');
+  const [quickPostal, setQuickPostal] = useState<string>('');
+  const [quickEmergencyName, setQuickEmergencyName] = useState<string>('');
+  const [quickEmergencyRelation, setQuickEmergencyRelation] = useState<string>('');
+  const [quickEmergencyPhone, setQuickEmergencyPhone] = useState<string>('');
+  const [quickFieldErrors, setQuickFieldErrors] = useState<Record<string, string>>({});
   const [quickReferredByDoctor, setQuickReferredByDoctor] = useState<string>('');
   const [quickReferredByPhone, setQuickReferredByPhone] = useState<string>('');
   const [opdReferredByDoctor, setOpdReferredByDoctor] = useState<string>('');
@@ -440,28 +459,68 @@ export const AppointmentsPage: React.FC = () => {
 
   // Inline Quick New Patient Registration Handler (Step 1 of Receptionist Workflow)
   const handleQuickPatientRegister = async () => {
-    if (!quickFirstName.trim() || !quickLastName.trim() || !quickPhone.trim()) {
-      setQuickRegError('First name, last name, and phone number are required to register a new patient.');
+    const errs: Record<string, string> = {};
+    const normPhone = normalizeIndianPhone(quickPhone);
+    const normEmPhone = normalizeIndianPhone(quickEmergencyPhone);
+    const normRefPhone = normalizeIndianPhone(quickReferredByPhone);
+    const normAadhaar = (quickAadhaar || '').replace(/\D/g, '');
+
+    if (!isValidPersonName(quickFirstName)) errs.first_name = 'First Name (min 2 letters, no digits)';
+    if (!isValidPersonName(quickLastName)) errs.last_name = 'Last Name (min 2 letters, no digits)';
+    const dobErr = validateDob(quickDob);
+    if (dobErr) errs.date_of_birth = dobErr;
+    if (!quickBloodGroup) errs.blood_group = 'Blood Group';
+    if (!isValidAadhaar(normAadhaar)) errs.aadhaar_number = 'Valid 12-digit Aadhaar (starts with 2–9)';
+    if (!isValidIndianMobile(quickPhone)) errs.phone_number = 'Valid 10-digit Mobile (starts with 6–9)';
+    if (!isMeaningfulText(quickAddress, 5)) errs.address = 'Residential Address (min 5 chars)';
+    if (!isValidPlaceOrRelation(quickCity)) errs.city = 'City (letters only)';
+    if (!isValidPlaceOrRelation(quickState)) errs.state = 'State (letters only)';
+    if (!isValidPinCode(quickPostal)) errs.postal_code = 'Valid 6-digit PIN Code';
+    if (!isValidPersonName(quickEmergencyName)) errs.emergency_contact_name = 'Emergency Contact Name (letters only)';
+    if (!isValidPlaceOrRelation(quickEmergencyRelation)) errs.emergency_contact_relation = 'Relationship (letters only)';
+    if (!isValidIndianMobile(quickEmergencyPhone)) errs.emergency_contact_phone = 'Valid 10-digit Emergency Phone (starts with 6–9)';
+    if (quickReferredByDoctor.trim() && !isMeaningfulText(quickReferredByDoctor, 2)) {
+      errs.referred_by_doctor = 'Valid Referring Doctor / Clinic Name';
+    }
+    if (quickReferredByPhone.trim() && !isValidIndianMobile(quickReferredByPhone)) {
+      errs.referred_by_phone = 'Valid 10-digit Referring Doctor Phone (starts with 6–9)';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setQuickFieldErrors(errs);
+      setQuickRegError(
+        `Please fill/correct the following required fields: ${Object.values(errs).join(', ')}.`
+      );
       return;
     }
+
+    setQuickFieldErrors({});
     setQuickRegLoading(true);
     setQuickRegError(null);
     try {
       const created = await patientService.registerPatient({
         first_name: quickFirstName.trim(),
         last_name: quickLastName.trim(),
-        phone_number: quickPhone.trim(),
+        phone_number: normPhone,
+        aadhaar_number: normAadhaar,
         gender: quickGender,
         blood_group: quickBloodGroup,
-        date_of_birth: quickDob || null,
+        date_of_birth: quickDob,
+        address: quickAddress.trim(),
+        city: quickCity.trim(),
+        state: quickState.trim(),
+        postal_code: quickPostal.trim(),
+        emergency_contact_name: quickEmergencyName.trim(),
+        emergency_contact_relation: quickEmergencyRelation.trim(),
+        emergency_contact_phone: normEmPhone,
         primary_branch_id: currentBranch?.id,
         referred_by_doctor: quickReferredByDoctor.trim() || undefined,
-        referred_by_phone: quickReferredByPhone.trim() || undefined,
+        referred_by_phone: normRefPhone || undefined,
       });
       const updatedPatients = [created, ...patients];
       setPatients(updatedPatients);
       if (quickReferredByDoctor.trim()) setOpdReferredByDoctor(quickReferredByDoctor.trim());
-      if (quickReferredByPhone.trim()) setOpdReferredByPhone(quickReferredByPhone.trim());
+      if (normRefPhone) setOpdReferredByPhone(normRefPhone);
       if (showWalkInModal) {
         setWalkInPatientId(created.id);
       } else {
@@ -472,10 +531,23 @@ export const AppointmentsPage: React.FC = () => {
       setQuickLastName('');
       setQuickPhone('');
       setQuickDob('');
+      setQuickAadhaar('');
+      setQuickAddress('');
+      setQuickCity('');
+      setQuickState('');
+      setQuickPostal('');
+      setQuickEmergencyName('');
+      setQuickEmergencyRelation('');
+      setQuickEmergencyPhone('');
       setQuickReferredByDoctor('');
       setQuickReferredByPhone('');
+      setQuickFieldErrors({});
     } catch (err: any) {
-      setQuickRegError(parseApiError(err).message);
+      const data = err?.response?.data;
+      if (data?.field_errors && typeof data.field_errors === 'object') {
+        setQuickFieldErrors(data.field_errors);
+      }
+      setQuickRegError(data?.error || parseApiError(err).message);
     } finally {
       setQuickRegLoading(false);
     }
@@ -550,7 +622,15 @@ export const AppointmentsPage: React.FC = () => {
     if (!bookingPatientId) missingFields.push('Patient');
     if (!bookingDoctorId) missingFields.push('Consulting Doctor');
     if (!bookingDate) missingFields.push('Appointment Date');
-    if (!bookingReason.trim()) missingFields.push('Chief Reason for Visit');
+    if (!bookingReason.trim() || !isMeaningfulText(bookingReason, 3)) {
+      missingFields.push('Chief Reason for Visit (enter meaningful text, min 3 chars)');
+    }
+    if (opdReferredByDoctor.trim() && !isMeaningfulText(opdReferredByDoctor, 2)) {
+      missingFields.push('Referred By Doctor Name (enter valid name)');
+    }
+    if (opdReferredByPhone.trim() && !isValidIndianMobile(opdReferredByPhone)) {
+      missingFields.push('Referring Doctor Phone (valid 10-digit mobile starting with 6–9)');
+    }
     if (!selectedSlot) missingFields.push('Available Doctor Time Slot');
     if (paymentMethod === 'CASH' && !cashReceivedConfirmed) {
       missingFields.push(`Cash Payment Confirmation (${consultationFeeInfo?.formatted_amount || 'Consultation Fee'})`);
@@ -1410,72 +1490,216 @@ export const AppointmentsPage: React.FC = () => {
               </div>
 
               {showQuickRegForm ? (
-                <div className="p-4 rounded-xl bg-slate-50 border border-cyan-200 space-y-3">
-                  <div className="text-xs font-bold text-cyan-900">Quick Walk-In Patient Registration</div>
-                  {quickRegError && <div className="text-xs text-rose-600 font-medium">{quickRegError}</div>}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <input
-                      type="text"
-                      placeholder="First Name *"
-                      value={quickFirstName}
-                      onChange={(e) => setQuickFirstName(e.target.value)}
-                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Last Name *"
-                      value={quickLastName}
-                      onChange={(e) => setQuickLastName(e.target.value)}
-                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
-                    />
-                    <input
-                      type="tel"
-                      placeholder="Phone Number (10 digits) *"
-                      value={quickPhone}
-                      onChange={(e) => setQuickPhone(e.target.value)}
-                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
-                    />
+                <div className="p-4 rounded-xl bg-slate-50 border border-cyan-200 space-y-3.5">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="text-xs font-bold text-cyan-900">Quick Walk-In Patient Registration</div>
+                    <span className="text-[11px] text-slate-500">All fields marked <span className="text-rose-500 font-bold">*</span> are mandatory</span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      placeholder="Referred By (Doctor / Clinic — Optional)"
-                      value={quickReferredByDoctor}
-                      onChange={(e) => setQuickReferredByDoctor(e.target.value)}
-                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
-                    />
-                    <input
-                      type="tel"
-                      placeholder="Referring Doctor Phone (Optional)"
-                      value={quickReferredByPhone}
-                      onChange={(e) => setQuickReferredByPhone(e.target.value)}
-                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
-                    />
+                  {quickRegError && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                      <span>{quickRegError}</span>
+                    </div>
+                  )}
+
+                  {/* Row 1: Identity */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">First Name <span className="text-rose-500">*</span></label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Ramesh"
+                        value={quickFirstName}
+                        onChange={(e) => { setQuickFirstName(e.target.value); setQuickFieldErrors((p) => ({ ...p, first_name: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.first_name ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Last Name <span className="text-rose-500">*</span></label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Patel"
+                        value={quickLastName}
+                        onChange={(e) => { setQuickLastName(e.target.value); setQuickFieldErrors((p) => ({ ...p, last_name: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.last_name ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Mobile Phone (10 Digits) <span className="text-rose-500">*</span></label>
+                      <input
+                        type="tel"
+                        maxLength={14}
+                        placeholder="e.g. 9876543210"
+                        value={quickPhone}
+                        onChange={(e) => { setQuickPhone(e.target.value); setQuickFieldErrors((p) => ({ ...p, phone_number: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.phone_number ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <select
-                      value={quickGender}
-                      onChange={(e) => setQuickGender(e.target.value as 'MALE' | 'FEMALE' | 'OTHER')}
-                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
-                    >
-                      <option value="MALE">Male</option>
-                      <option value="FEMALE">Female</option>
-                      <option value="OTHER">Other</option>
-                    </select>
-                    <input
-                      type="date"
-                      max={getLocalTodayDateString()}
-                      value={quickDob}
-                      onChange={(e) => setQuickDob(e.target.value)}
-                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
-                    />
+
+                  {/* Row 2: DOB, Gender, Blood Group, Aadhaar */}
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Date of Birth <span className="text-rose-500">*</span></label>
+                      <input
+                        type="date"
+                        max={getLocalTodayDateString()}
+                        value={quickDob}
+                        onChange={(e) => { setQuickDob(e.target.value); setQuickFieldErrors((p) => ({ ...p, date_of_birth: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.date_of_birth ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Gender <span className="text-rose-500">*</span></label>
+                      <select
+                        value={quickGender}
+                        onChange={(e) => setQuickGender(e.target.value as 'MALE' | 'FEMALE' | 'OTHER')}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                      >
+                        <option value="MALE">Male</option>
+                        <option value="FEMALE">Female</option>
+                        <option value="OTHER">Other</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Blood Group <span className="text-rose-500">*</span></label>
+                      <select
+                        value={quickBloodGroup}
+                        onChange={(e) => setQuickBloodGroup(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                      >
+                        {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map((bg) => (
+                          <option key={bg} value={bg}>{bg}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Aadhaar (12 Digits) <span className="text-rose-500">*</span></label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={14}
+                        placeholder="1234 5678 9012"
+                        value={quickAadhaar}
+                        onChange={(e) => {
+                          const d = e.target.value.replace(/\D/g, '').slice(0, 12);
+                          setQuickAadhaar(d.replace(/(\d{4})(?=\d)/g, '$1 '));
+                          setQuickFieldErrors((p) => ({ ...p, aadhaar_number: '' }));
+                        }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 font-mono ${quickFieldErrors.aadhaar_number ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 3: Address */}
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Address <span className="text-rose-500">*</span></label>
+                      <input
+                        type="text"
+                        placeholder="House / Street"
+                        value={quickAddress}
+                        onChange={(e) => { setQuickAddress(e.target.value); setQuickFieldErrors((p) => ({ ...p, address: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.address ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">City <span className="text-rose-500">*</span></label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Hyderabad"
+                        value={quickCity}
+                        onChange={(e) => { setQuickCity(e.target.value); setQuickFieldErrors((p) => ({ ...p, city: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.city ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">State <span className="text-rose-500">*</span></label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Telangana"
+                        value={quickState}
+                        onChange={(e) => { setQuickState(e.target.value); setQuickFieldErrors((p) => ({ ...p, state: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.state ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">PIN Code <span className="text-rose-500">*</span></label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 500081"
+                        value={quickPostal}
+                        onChange={(e) => { setQuickPostal(e.target.value); setQuickFieldErrors((p) => ({ ...p, postal_code: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.postal_code ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 4: Emergency Contact */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Emergency Contact Name <span className="text-rose-500">*</span></label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Sunita Patel"
+                        value={quickEmergencyName}
+                        onChange={(e) => { setQuickEmergencyName(e.target.value); setQuickFieldErrors((p) => ({ ...p, emergency_contact_name: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.emergency_contact_name ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Relationship <span className="text-rose-500">*</span></label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Spouse / Brother"
+                        value={quickEmergencyRelation}
+                        onChange={(e) => { setQuickEmergencyRelation(e.target.value); setQuickFieldErrors((p) => ({ ...p, emergency_contact_relation: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.emergency_contact_relation ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Emergency Phone (10 Digits) <span className="text-rose-500">*</span></label>
+                      <input
+                        type="tel"
+                        maxLength={14}
+                        placeholder="e.g. 9876543219"
+                        value={quickEmergencyPhone}
+                        onChange={(e) => { setQuickEmergencyPhone(e.target.value); setQuickFieldErrors((p) => ({ ...p, emergency_contact_phone: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.emergency_contact_phone ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 5: Optional Referral + Save Button */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Referred By Doctor (Optional)</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Dr. Srinivas Rao"
+                        value={quickReferredByDoctor}
+                        onChange={(e) => setQuickReferredByDoctor(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Referring Doctor Phone (Optional)</label>
+                      <input
+                        type="tel"
+                        maxLength={14}
+                        placeholder="10-digit phone"
+                        value={quickReferredByPhone}
+                        onChange={(e) => { setQuickReferredByPhone(e.target.value); setQuickFieldErrors((p) => ({ ...p, referred_by_phone: '' })); }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${quickFieldErrors.referred_by_phone ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
                     <button
                       type="button"
                       disabled={quickRegLoading}
                       onClick={handleQuickPatientRegister}
-                      className="px-3 py-2 rounded-xl bg-cyan-600 text-white font-bold text-xs hover:bg-cyan-700 transition disabled:opacity-50"
+                      className="px-4 py-2 rounded-xl bg-cyan-600 text-white font-bold text-xs hover:bg-cyan-700 transition disabled:opacity-50"
                     >
-                      {quickRegLoading ? 'Registering...' : 'Save & Select Patient'}
+                      {quickRegLoading ? 'Validating & Saving...' : 'Save & Select Patient'}
                     </button>
                   </div>
                 </div>

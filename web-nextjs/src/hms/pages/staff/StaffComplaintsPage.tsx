@@ -16,6 +16,7 @@ import {
 import api from '../../services/api';
 import { Modal } from '../../components/common/Modal';
 import { parseApiError } from '../../utils/errorHandler';
+import { isMeaningfulText } from '../../utils/formValidators';
 import { useAuth } from '../../context/AuthContext';
 
 const COMPLAINT_CATEGORIES = [
@@ -69,8 +70,14 @@ const ReceptionistComplaintIntake: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.patient_id) {
-      setError('Please select the patient filing this complaint.');
+    const missing: string[] = [];
+    if (!form.patient_id) missing.push('Patient');
+    if (!form.category) missing.push('Complaint Category');
+    if (!form.severity) missing.push('Severity Level');
+    if (!isMeaningfulText(form.subject, 5)) missing.push('Complaint Subject (meaningful text, min 5 characters)');
+    if (!isMeaningfulText(form.description, 10)) missing.push('Detailed Description (meaningful text, min 10 characters)');
+    if (missing.length > 0) {
+      setError(`Please fill/correct the following required fields: ${missing.join(', ')}.`);
       return;
     }
     setSubmitting(true);
@@ -149,7 +156,7 @@ const ReceptionistComplaintIntake: React.FC = () => {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">

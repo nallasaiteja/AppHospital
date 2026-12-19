@@ -26,6 +26,16 @@ import {
 } from 'lucide-react';
 import { patientService } from '../../services/api';
 import { parseApiError } from '../../utils/errorHandler';
+import {
+  isValidPersonName,
+  isValidPlaceOrRelation,
+  isValidIndianMobile,
+  isValidAadhaar,
+  isValidPinCode,
+  isValidEmail,
+  validateDob,
+  isMeaningfulText,
+} from '../../utils/formValidators';
 import { PatientProfile, PatientDashboardStats } from '../../types';
 import { DataTable, Column } from '../../components/common/DataTable';
 import { StatCard } from '../../components/common/StatCard';
@@ -386,10 +396,8 @@ export const PatientsPage: React.FC = () => {
       return;
     }
 
-    // Comprehensive client-side validation for all required patient details
+    // Comprehensive client-side value validation for all required patient details
     const errors: Record<string, string> = {};
-    const nameRegex = /^[A-Za-z]+(?:[ '\-.][A-Za-z]+)*$/;
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const normPhone = normalizePhoneDigits(phoneNumber);
     const normEmPhone = normalizePhoneDigits(emergencyPhone);
     const normRefPhone = normalizePhoneDigits(referredByPhone);
@@ -397,18 +405,17 @@ export const PatientsPage: React.FC = () => {
 
     if (!firstName.trim()) {
       errors.first_name = 'First name is required.';
-    } else if (!nameRegex.test(firstName.trim())) {
-      errors.first_name = 'First name should contain letters only.';
+    } else if (!isValidPersonName(firstName)) {
+      errors.first_name = 'First name must be at least 2 letters (no numbers or symbols).';
     }
     if (!lastName.trim()) {
       errors.last_name = 'Last name is required.';
-    } else if (!nameRegex.test(lastName.trim())) {
-      errors.last_name = 'Last name should contain letters only.';
+    } else if (!isValidPersonName(lastName)) {
+      errors.last_name = 'Last name must be at least 2 letters (no numbers or symbols).';
     }
-    if (!dob) {
-      errors.date_of_birth = 'Date of birth is required.';
-    } else if (new Date(dob) > new Date()) {
-      errors.date_of_birth = 'Date of birth cannot be in the future.';
+    const dobErr = validateDob(dob);
+    if (dobErr) {
+      errors.date_of_birth = dobErr;
     }
     if (!gender) {
       errors.gender = 'Gender is required.';
@@ -416,40 +423,61 @@ export const PatientsPage: React.FC = () => {
     if (!bloodGroup) {
       errors.blood_group = 'Blood group is required.';
     }
-    if (!normAadhaar || normAadhaar.length !== 12) {
-      errors.aadhaar_number = 'A valid 12-digit Aadhaar number is required.';
+    if (!normAadhaar) {
+      errors.aadhaar_number = 'Aadhaar number is required.';
+    } else if (!isValidAadhaar(normAadhaar)) {
+      errors.aadhaar_number = 'Enter a valid 12-digit Aadhaar number (cannot start with 0 or 1 or repeat a single digit).';
     }
-    if (referredByPhone.trim() && normRefPhone.length !== 10) {
-      errors.referred_by_phone = 'Referring doctor phone must be a valid 10-digit number.';
+    if (referredByDoctor.trim() && !isMeaningfulText(referredByDoctor, 2)) {
+      errors.referred_by_doctor = 'Enter a valid referring doctor or clinic name.';
     }
-    if (!phoneNumber.trim() || normPhone.length !== 10) {
-      errors.phone_number = 'A valid 10-digit mobile phone number is required.';
+    if (referredByPhone.trim() && !isValidIndianMobile(referredByPhone)) {
+      errors.referred_by_phone = 'Referring doctor phone must be a valid 10-digit mobile number starting with 6–9.';
+    }
+    if (!phoneNumber.trim()) {
+      errors.phone_number = 'Mobile phone number is required.';
+    } else if (!isValidIndianMobile(phoneNumber)) {
+      errors.phone_number = 'Enter a valid 10-digit mobile number starting with 6, 7, 8, or 9 (no dummy repeating digits).';
     } else if (duplicatePhoneMatch) {
       errors.phone_number = `Duplicate phone: already registered to ${duplicatePhoneMatch.full_name} (${duplicatePhoneMatch.medical_record_number}).`;
     }
-    if (email.trim() && !emailRegex.test(email.trim())) {
-      errors.email = 'Please enter a valid email address.';
+    if (email.trim() && !isValidEmail(email)) {
+      errors.email = 'Please enter a valid email address (e.g. name@domain.com).';
     }
     if (!address.trim()) {
       errors.address = 'Residential street address is required.';
+    } else if (!isMeaningfulText(address, 5)) {
+      errors.address = 'Enter a complete residential address (at least 5 characters with street/area name).';
     }
     if (!city.trim()) {
       errors.city = 'City is required.';
+    } else if (!isValidPlaceOrRelation(city)) {
+      errors.city = 'City name must contain letters only (no numbers).';
     }
     if (!stateName.trim()) {
       errors.state = 'State is required.';
+    } else if (!isValidPlaceOrRelation(stateName)) {
+      errors.state = 'State name must contain letters only (no numbers).';
     }
-    if (!postalCode.trim() || postalCode.replace(/\s+/g, '').length < 4) {
-      errors.postal_code = 'Valid postal / PIN code is required.';
+    if (!postalCode.trim()) {
+      errors.postal_code = 'Postal / PIN code is required.';
+    } else if (!isValidPinCode(postalCode)) {
+      errors.postal_code = 'Enter a valid 6-digit PIN code (cannot start with 0, e.g. 500081).';
     }
     if (!emergencyName.trim()) {
       errors.emergency_contact_name = 'Emergency contact person name is required.';
+    } else if (!isValidPersonName(emergencyName)) {
+      errors.emergency_contact_name = 'Emergency contact name must contain letters only (min 2 chars).';
     }
     if (!emergencyRelation.trim()) {
       errors.emergency_contact_relation = 'Relationship to patient is required.';
+    } else if (!isValidPlaceOrRelation(emergencyRelation)) {
+      errors.emergency_contact_relation = 'Relationship must contain letters only (e.g. Spouse, Father, Brother).';
     }
-    if (!emergencyPhone.trim() || normEmPhone.length !== 10) {
-      errors.emergency_contact_phone = 'A valid 10-digit emergency phone number is required.';
+    if (!emergencyPhone.trim()) {
+      errors.emergency_contact_phone = 'Emergency phone number is required.';
+    } else if (!isValidIndianMobile(emergencyPhone)) {
+      errors.emergency_contact_phone = 'Enter a valid 10-digit emergency mobile number starting with 6–9.';
     }
 
     const FIELD_LABELS: Record<string, string> = {
