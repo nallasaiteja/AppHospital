@@ -39,8 +39,16 @@ export const AppointmentsPage: React.FC = () => {
   const isReceptionist = role === 'RECEPTIONIST';
   const canConductConsultation = ['DOCTOR', 'MEDICAL_DIRECTOR', 'DEPARTMENT_HEAD'].includes(role || '');
 
-  // Active navigation tab
-  const [activeTab, setActiveTab] = useState<'queue' | 'book' | 'schedules' | 'reports'>('queue');
+  // Active navigation tab (Receptionists open directly on the scrollable Book Appointment form)
+  const [activeTab, setActiveTab] = useState<'queue' | 'book' | 'schedules' | 'reports'>(
+    role === 'RECEPTIONIST' ? 'book' : 'queue'
+  );
+
+  useEffect(() => {
+    if (role === 'RECEPTIONIST') {
+      setActiveTab('book');
+    }
+  }, [role]);
 
   // Date and filters
   const [selectedDate, setSelectedDate] = useState<string>(getLocalTodayDateString());
@@ -295,6 +303,21 @@ export const AppointmentsPage: React.FC = () => {
     fetchOPDData();
   }, [selectedDate, selectedDoctorFilter, selectedStatusFilter, searchQuery, currentBranch?.id]);
 
+  // Helper: filter out past time slots when booking for TODAY based on live current time
+  const isBookingToday = bookingDate === getLocalTodayDateString();
+  const visibleDoctorSlots = useMemo(() => {
+    const rawSlots = doctorSlots?.slots || [];
+    if (!isBookingToday) return rawSlots;
+    const now = new Date();
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    return rawSlots.filter((s) => {
+      const startPart = (s.start_time || s.slot?.split('-')[0] || '').trim();
+      const [hh, mm] = startPart.split(':').map((n) => parseInt(n, 10));
+      if (Number.isNaN(hh) || Number.isNaN(mm)) return true;
+      return hh * 60 + mm >= nowMinutes;
+    });
+  }, [doctorSlots, isBookingToday]);
+
   // 3. Dynamic Doctor Slot Checker
   useEffect(() => {
     if (bookingDoctorId && bookingDate) {
@@ -302,8 +325,17 @@ export const AppointmentsPage: React.FC = () => {
       opdService.getDoctorAvailableSlots(bookingDoctorId, bookingDate)
         .then((res) => {
           setDoctorSlots(res);
-          // Auto select first available slot
-          const firstAvail = res.slots.find((s) => !s.is_booked);
+          // Auto select first available UPCOMING slot
+          const now = new Date();
+          const nowMins = now.getHours() * 60 + now.getMinutes();
+          const isToday = bookingDate === getLocalTodayDateString();
+          const firstAvail = (res.slots || []).find((s) => {
+            if (s.is_booked) return false;
+            if (!isToday) return true;
+            const startPart = (s.start_time || s.slot?.split('-')[0] || '').trim();
+            const [hh, mm] = startPart.split(':').map((n) => parseInt(n, 10));
+            return Number.isNaN(hh) || Number.isNaN(mm) ? true : hh * 60 + mm >= nowMins;
+          });
           if (firstAvail) setSelectedSlot(firstAvail.slot);
           else setSelectedSlot('');
         })
@@ -315,7 +347,7 @@ export const AppointmentsPage: React.FC = () => {
     }
   }, [bookingDoctorId, bookingDate]);
 
-  // 3b. Direct URL Route Protection & Auto-Modal Trigger for Receptionist
+  // 3b. Direct URL Route Protection & Auto-Tab Trigger for Receptionist
   useEffect(() => {
     const path = location.pathname.toLowerCase();
     const params = new URLSearchParams(location.search);
@@ -330,7 +362,7 @@ export const AppointmentsPage: React.FC = () => {
         setPageError('Access Denied (403 Forbidden): Only the Receptionist role is authorized to book appointments or issue patient tokens.');
       } else if (wantsBook) {
         resetPaymentState();
-        setShowBookModal(true);
+        setActiveTab('book');
       } else if (wantsWalkIn) {
         resetPaymentState();
         setShowWalkInModal(true);
@@ -357,7 +389,7 @@ export const AppointmentsPage: React.FC = () => {
   const activeModalPatientId = showWalkInModal ? walkInPatientId : bookingPatientId;
 
   useEffect(() => {
-    if (!isReceptionist || (!showBookModal && !showWalkInModal) || !activeModalDoctorId) return;
+    if (!isReceptionist || (!showBookModal && !showWalkInModal && activeTab !== 'book') || !activeModalDoctorId) return;
     setLoadingFee(true);
     setOnlineOrderData(null);
     setOnlineVerifiedData(null);
@@ -389,7 +421,7 @@ export const AppointmentsPage: React.FC = () => {
         });
       })
       .finally(() => setLoadingFee(false));
-  }, [isReceptionist, showBookModal, showWalkInModal, activeModalDoctorId, activeModalPatientId, doctors]);
+  }, [isReceptionist, showBookModal, showWalkInModal, activeTab, activeModalDoctorId, activeModalPatientId, doctors]);
 
   // Filtered patients for quick search inside Booking / Walk-in modals
   const filteredModalPatients = useMemo(() => {
@@ -558,6 +590,13 @@ export const AppointmentsPage: React.FC = () => {
       if (res?.receipt || res?.token_receipt) {
         setTokenReceipt(res.receipt || res.token_receipt);
         setShowReceiptModal(true);
+      }
+      if (bookingDoctorId && bookingDate) {
+        opdService.getDoctorAvailableSlots(bookingDoctorId, bookingDate).then((slotRes) => {
+          setDoctorSlots(slotRes);
+          const firstAvail = (slotRes?.slots || []).find((s: any) => !s.is_booked);
+          setSelectedSlot(firstAvail ? firstAvail.slot : '');
+        }).catch(() => {});
       }
       fetchOPDData();
     } catch (err: any) {
@@ -1258,7 +1297,7 @@ export const AppointmentsPage: React.FC = () => {
                 onClick={() => {
                   setBookingError(null);
                   resetPaymentState();
-                  setShowBookModal(true);
+                  setActiveTab('book');
                 }}
                 className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-bold text-xs hover:brightness-105 shadow-md shadow-cyan-600/20 transition"
               >
@@ -1296,6 +1335,21 @@ export const AppointmentsPage: React.FC = () => {
 
       {/* Navigation Tabs */}
       <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto custom-scrollbar whitespace-nowrap">
+        {isReceptionist && (
+          <button
+            onClick={() => {
+              setBookingError(null);
+              setActiveTab('book');
+            }}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${activeTab === 'book'
+                ? 'bg-cyan-600 text-white border border-cyan-600 shadow-sm font-bold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+          >
+            <Plus className="w-4 h-4" />
+            {t('appointments.bookAppointment', 'Book Appointment')}
+          </button>
+        )}
         <button
           onClick={() => setActiveTab('queue')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${activeTab === 'queue'
@@ -1327,6 +1381,500 @@ export const AppointmentsPage: React.FC = () => {
           {t('appointments.reportsTab', 'Doctor & OPD Analytics Reports')}
         </button>
       </div>
+
+      {/* TAB 0: SINGLE-PAGE SCROLLABLE BOOK APPOINTMENT (Default Opening View for Receptionist) */}
+      {activeTab === 'book' && isReceptionist && (
+        <div className="max-w-5xl mx-auto space-y-5 pb-10">
+          <form onSubmit={handleBookAppointment} className="space-y-5">
+            {bookingError && <AlertBanner variant="error" title="Booking / Payment Error" message={bookingError} />}
+
+            {/* Card 1: Patient Selection or Quick New Patient Registration */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <User className="w-4 h-4 text-cyan-600" />
+                    1. Select Existing Patient or Register New Patient
+                  </h2>
+                  <p className="text-xs text-slate-500">Search by patient name, MRN, or 10-digit phone number.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickRegForm(!showQuickRegForm)}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-800 hover:bg-cyan-100 transition inline-flex items-center gap-1.5"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  {showQuickRegForm ? 'Use Existing Patient List' : '+ Quick Register Patient'}
+                </button>
+              </div>
+
+              {showQuickRegForm ? (
+                <div className="p-4 rounded-xl bg-slate-50 border border-cyan-200 space-y-3">
+                  <div className="text-xs font-bold text-cyan-900">Quick Walk-In Patient Registration</div>
+                  {quickRegError && <div className="text-xs text-rose-600 font-medium">{quickRegError}</div>}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      placeholder="First Name *"
+                      value={quickFirstName}
+                      onChange={(e) => setQuickFirstName(e.target.value)}
+                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Last Name *"
+                      value={quickLastName}
+                      onChange={(e) => setQuickLastName(e.target.value)}
+                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                    />
+                    <input
+                      type="tel"
+                      placeholder="Phone Number (10 digits) *"
+                      value={quickPhone}
+                      onChange={(e) => setQuickPhone(e.target.value)}
+                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Referred By (Doctor / Clinic — Optional)"
+                      value={quickReferredByDoctor}
+                      onChange={(e) => setQuickReferredByDoctor(e.target.value)}
+                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                    />
+                    <input
+                      type="tel"
+                      placeholder="Referring Doctor Phone (Optional)"
+                      value={quickReferredByPhone}
+                      onChange={(e) => setQuickReferredByPhone(e.target.value)}
+                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <select
+                      value={quickGender}
+                      onChange={(e) => setQuickGender(e.target.value as 'MALE' | 'FEMALE' | 'OTHER')}
+                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                    >
+                      <option value="MALE">Male</option>
+                      <option value="FEMALE">Female</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                    <input
+                      type="date"
+                      max={getLocalTodayDateString()}
+                      value={quickDob}
+                      onChange={(e) => setQuickDob(e.target.value)}
+                      className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                    />
+                    <button
+                      type="button"
+                      disabled={quickRegLoading}
+                      onClick={handleQuickPatientRegister}
+                      className="px-3 py-2 rounded-xl bg-cyan-600 text-white font-bold text-xs hover:bg-cyan-700 transition disabled:opacity-50"
+                    >
+                      {quickRegLoading ? 'Registering...' : 'Save & Select Patient'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Search Patient by Name / MRN / Phone
+                    </label>
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={patientSearchQuery}
+                        onChange={(e) => setPatientSearchQuery(e.target.value)}
+                        placeholder="Type name, MRN, or phone..."
+                        className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-500/15"
+                      />
+                    </div>
+                  </div>
+                  <Select
+                    label="Select Patient"
+                    placeholder="Select Registered Patient..."
+                    value={bookingPatientId}
+                    onChange={(e) => setBookingPatientId(e.target.value)}
+                    options={filteredModalPatients.map((p: any) => ({
+                      value: p.id,
+                      label: `${p.user_profile?.first_name || ''} ${p.user_profile?.last_name || ''} (${p.medical_record_number})${p.user_profile?.phone_number ? ` • ${p.user_profile.phone_number}` : ''}`,
+                    }))}
+                    required
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Card 2: Doctor, Today/Future Appointment Date, Reason & Referral */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Stethoscope className="w-4 h-4 text-cyan-600" />
+                  2. Consulting Doctor, Appointment Date &amp; Visit Details
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Book for today (upcoming slots only) or any future date.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <Select
+                  label="Consulting Doctor & Department"
+                  value={bookingDoctorId}
+                  onChange={(e) => {
+                    setBookingDoctorId(e.target.value);
+                    resetPaymentState();
+                  }}
+                  options={doctors.map((d) => ({
+                    value: d.id,
+                    label: getDoctorLabel(d),
+                  }))}
+                  required
+                />
+
+                <div>
+                  <DateField
+                    label="Appointment Date (Today or Future)"
+                    min={getLocalTodayDateString()}
+                    value={bookingDate}
+                    onChange={(e) => setBookingDate(e.target.value)}
+                    required
+                  />
+                  <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                    {[
+                      { label: 'Today', offset: 0 },
+                      { label: 'Tomorrow', offset: 1 },
+                      { label: '+2 Days', offset: 2 },
+                      { label: 'Next Week', offset: 7 },
+                    ].map((preset) => {
+                      const target = getLocalTodayDateString(preset.offset);
+                      const isActive = bookingDate === target;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => setBookingDate(target)}
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${
+                            isActive
+                              ? 'bg-cyan-600 text-white border-cyan-600'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <Input
+                  label="Chief Reason for Visit"
+                  value={bookingReason}
+                  onChange={(e) => setBookingReason(e.target.value)}
+                  placeholder="e.g. Follow-up consultation, fever"
+                  required
+                />
+              </div>
+
+              {/* Referred By Doctor (Optional) */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="text-xs font-bold text-slate-700">
+                  Referred By Doctor / Clinic <span className="font-normal text-slate-400">(Optional)</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input
+                    label="Referred By (Doctor Name)"
+                    placeholder="e.g. Dr. Srinivas Rao"
+                    value={opdReferredByDoctor}
+                    onChange={(e) => setOpdReferredByDoctor(e.target.value)}
+                  />
+                  <Input
+                    label="Referring Doctor Phone"
+                    type="tel"
+                    placeholder="e.g. 9876543210"
+                    value={opdReferredByPhone}
+                    onChange={(e) => setOpdReferredByPhone(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Card 3: Live Current-Time Filtered Doctor Slots */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-cyan-600" />
+                    3. Available Doctor Time Slots on {bookingDate}
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {isBookingToday
+                      ? `Live Schedule: Showing only upcoming slots after ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (past slots hidden).`
+                      : `Future Date Booking: Showing all scheduled clinic slots for ${bookingDate}.`}
+                  </p>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold font-mono self-start sm:self-auto">
+                  Consultation Fee: {consultationFeeInfo?.formatted_amount || `₹${doctorSlots?.consultation_fee || '500.00'}`}
+                </span>
+              </div>
+
+              {loadingSlots ? (
+                <div className="p-6 text-center text-xs text-slate-500 animate-pulse">
+                  Checking doctor availability and existing bookings...
+                </div>
+              ) : doctorSlots?.is_on_leave ? (
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span>
+                    Dr. {doctorSlots.doctor_name} is on approved leave on {bookingDate}: {doctorSlots.leave_reason}.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBookingDate(getLocalTodayDateString(1))}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold text-xs hover:bg-rose-700 self-start sm:self-auto"
+                  >
+                    Try Tomorrow →
+                  </button>
+                </div>
+              ) : visibleDoctorSlots.length === 0 ? (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span>
+                    {isBookingToday
+                      ? `All clinic slots for today have already passed (current time: ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}). Select tomorrow or any future date to book.`
+                      : doctorSlots?.message || 'No scheduled clinic hours on this date. Please choose another date.'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBookingDate(getLocalTodayDateString(isBookingToday ? 1 : 2))}
+                    className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-bold text-xs hover:bg-amber-700 shrink-0 self-start sm:self-auto"
+                  >
+                    {isBookingToday ? 'Switch to Tomorrow →' : 'Try Next Date →'}
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2.5 pt-1">
+                  {visibleDoctorSlots.map((s) => (
+                    <button
+                      key={s.slot}
+                      type="button"
+                      disabled={s.is_booked}
+                      onClick={() => setSelectedSlot(s.slot)}
+                      className={`px-3 py-2.5 rounded-xl text-xs font-mono transition text-center border ${
+                        s.is_booked
+                          ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed line-through'
+                          : selectedSlot === s.slot
+                            ? 'bg-cyan-600 text-white font-bold shadow-md shadow-cyan-600/20 border-cyan-600'
+                            : 'bg-white border-slate-200 text-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50'
+                      }`}
+                    >
+                      {s.slot}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Card 4: Mandatory Consultation Fee Collection & Confirm */}
+            <div className="bg-white rounded-2xl border border-emerald-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <CreditCard className="w-4 h-4 text-emerald-600" />
+                    4. Mandatory Consultation Fee Collection
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {consultationFeeInfo?.department_name ? `${consultationFeeInfo.department_name} • ` : ''}
+                    Collect cash or complete online payment before confirming the booking.
+                  </p>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Payable Amount</div>
+                  <div className="text-xl font-extrabold text-emerald-700 font-mono">
+                    {loadingFee ? '...' : consultationFeeInfo?.formatted_amount || '₹500.00'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMethod('CASH');
+                    setBookingError(null);
+                  }}
+                  className={`p-3.5 rounded-xl border text-left transition flex items-center gap-3 ${
+                    paymentMethod === 'CASH'
+                      ? 'bg-emerald-50 border-emerald-500 text-slate-900 shadow-xs'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Banknote className={`w-5 h-5 ${paymentMethod === 'CASH' ? 'text-emerald-600' : 'text-slate-400'}`} />
+                  <div>
+                    <div className="text-xs font-bold">Cash Payment</div>
+                    <div className="text-[11px] text-slate-500">Collect cash at reception counter</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMethod('ONLINE');
+                    setBookingError(null);
+                  }}
+                  className={`p-3.5 rounded-xl border text-left transition flex items-center gap-3 ${
+                    paymentMethod === 'ONLINE'
+                      ? 'bg-cyan-50 border-cyan-500 text-slate-900 shadow-xs'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <CreditCard className={`w-5 h-5 ${paymentMethod === 'ONLINE' ? 'text-cyan-600' : 'text-slate-400'}`} />
+                  <div>
+                    <div className="text-xs font-bold">Online Payment (Razorpay)</div>
+                    <div className="text-[11px] text-slate-500">UPI / Card / NetBanking gateway</div>
+                  </div>
+                </button>
+              </div>
+
+              {paymentMethod === 'CASH' && (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  <label className="flex items-start gap-2.5 cursor-pointer text-xs text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={cashReceivedConfirmed}
+                      onChange={(e) => setCashReceivedConfirmed(e.target.checked)}
+                      className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>
+                      I confirm that <strong className="text-emerald-700 font-mono">{consultationFeeInfo?.formatted_amount || '₹500.00'}</strong> in Cash has been received from the patient at the reception counter.
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    value={cashReferenceNote}
+                    onChange={(e) => setCashReferenceNote(e.target.value)}
+                    placeholder="Optional cash receipt / counter voucher note"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                  />
+                </div>
+              )}
+
+              {paymentMethod === 'ONLINE' && (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-700 font-semibold flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-cyan-600" />
+                      Razorpay Gateway Verification Status:
+                    </span>
+                    <Badge
+                      variant={
+                        onlinePaymentStatus === 'VERIFIED'
+                          ? 'success'
+                          : onlinePaymentStatus === 'FAILED'
+                            ? 'danger'
+                            : onlinePaymentStatus === 'ORDER_CREATED'
+                              ? 'warning'
+                              : 'neutral'
+                      }
+                    >
+                      {onlinePaymentStatus}
+                    </Badge>
+                  </div>
+                  {onlinePaymentError && <div className="text-xs text-rose-600 font-medium">{onlinePaymentError}</div>}
+
+                  {onlinePaymentStatus === 'IDLE' && (
+                    <button
+                      type="button"
+                      disabled={gatewayProcessing}
+                      onClick={() => handleGenerateOnlineOrder('APPOINTMENT')}
+                      className="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs transition"
+                    >
+                      {gatewayProcessing ? 'Creating Gateway Order...' : `1. Generate Online Payment Order (${consultationFeeInfo?.formatted_amount || '₹500.00'})`}
+                    </button>
+                  )}
+
+                  {onlinePaymentStatus === 'ORDER_CREATED' && onlineOrderData && (
+                    <div className="space-y-2">
+                      <div className="text-[11px] text-slate-600 font-mono">
+                        Gateway Order ID: <span className="text-cyan-700 font-bold">{onlineOrderData.razorpay_order_id}</span> • Amount: <span className="text-emerald-700 font-bold">{onlineOrderData.formatted_amount}</span>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          disabled={gatewayProcessing}
+                          onClick={() => handleCompleteOnlinePayment(false)}
+                          className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 transition"
+                        >
+                          {gatewayProcessing ? 'Verifying Signature...' : '2. Complete & Verify Online Payment'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={gatewayProcessing}
+                          onClick={() => handleCompleteOnlinePayment(true)}
+                          className="py-2 px-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-100 transition"
+                        >
+                          Simulate Gateway Failure
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {onlinePaymentStatus === 'FAILED' && (
+                    <div className="space-y-2">
+                      <div className="text-xs text-rose-600 font-medium">
+                        Online payment failed or was declined. Appointment booking is blocked until payment succeeds.
+                      </div>
+                      <button
+                        type="button"
+                        disabled={gatewayProcessing}
+                        onClick={() => handleGenerateOnlineOrder('APPOINTMENT')}
+                        className="py-1.5 px-3 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-200 transition"
+                      >
+                        Retry Online Payment
+                      </button>
+                    </div>
+                  )}
+
+                  {onlinePaymentStatus === 'VERIFIED' && onlineVerifiedData && (
+                    <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between">
+                      <span>
+                        Verified Payment Ref: <strong className="font-mono">{onlineVerifiedData.razorpay_payment_id}</strong>
+                      </span>
+                      <CheckCircle className="w-4 h-4 text-emerald-600" />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                <div className="text-xs text-slate-500">
+                  {!selectedSlot
+                    ? 'Select an available time slot above to enable booking.'
+                    : `Selected: ${bookingDate} • ${selectedSlot}`}
+                </div>
+                <button
+                  type="submit"
+                  disabled={
+                    bookingLoading ||
+                    !selectedSlot ||
+                    doctorSlots?.is_on_leave ||
+                    (paymentMethod === 'CASH' && !cashReceivedConfirmed) ||
+                    (paymentMethod === 'ONLINE' && onlinePaymentStatus !== 'VERIFIED')
+                  }
+                  className="px-6 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 text-white hover:brightness-105 disabled:opacity-50 shadow-md shadow-cyan-600/20 transition"
+                >
+                  {bookingLoading
+                    ? 'Processing Payment & Booking...'
+                    : `Confirm Payment (${consultationFeeInfo?.formatted_amount || '₹500.00'}) & Book Appointment`}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* TAB 1: Live OPD Queue & Dashboard */}
       {activeTab === 'queue' && (
