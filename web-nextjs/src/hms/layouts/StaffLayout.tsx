@@ -84,6 +84,7 @@ export const StaffLayout: React.FC = () => {
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [showBranchMenu, setShowBranchMenu] = useState(false);
   const [showHospitalMenu, setShowHospitalMenu] = useState(false);
+  const [showReportsSubmenu, setShowReportsSubmenu] = useState(false);
 
   // Redirect Platform Super Admin to Control Plane or multi-hospital user to Hospital Selector
   useEffect(() => {
@@ -845,9 +846,10 @@ export const StaffLayout: React.FC = () => {
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const currentFull = location.pathname + location.search;
+                const isAnalyticsQuery = new URLSearchParams(location.search).get('view') === 'analytics';
                 const isActive = item.path.includes('?')
                   ? (currentFull === item.path || (location.pathname === '/staff/branch-manager' && item.path.endsWith('?tab=overview') && !location.search) || (location.pathname === '/staff/nurse-workspace' && item.path.endsWith('?tab=patients') && !location.search))
-                  : (location.pathname === item.path || (item.path !== '/staff/dashboard' && location.pathname.startsWith(item.path + '/')));
+                  : (!isAnalyticsQuery && (location.pathname === item.path || (item.path !== '/staff/dashboard' && location.pathname.startsWith(item.path + '/'))));
                 const displayLabel = item.translationKey ? t(item.translationKey, item.label) : item.label;
 
                 return (
@@ -881,6 +883,131 @@ export const StaffLayout: React.FC = () => {
                   </Link>
                 );
               })}
+
+              {/* Dedicated Hover-Expandable Reports & Analytics Section right below Core Operations for Receptionist */}
+              {role === 'RECEPTIONIST' && gIdx === 0 && (
+                (() => {
+                  const isOpdAnalyticsActive =
+                    location.pathname === '/staff/appointments' &&
+                    new URLSearchParams(location.search).get('view') === 'analytics';
+                  const isIpdAnalyticsActive =
+                    location.pathname === '/staff/admissions' &&
+                    new URLSearchParams(location.search).get('view') === 'analytics';
+                  const isAnyAnalyticsActive = isOpdAnalyticsActive || isIpdAnalyticsActive;
+                  const isSubmenuOpen = showReportsSubmenu || isAnyAnalyticsActive;
+
+                  return (
+                    <div
+                      onMouseEnter={() => setShowReportsSubmenu(true)}
+                      onMouseLeave={() => setShowReportsSubmenu(false)}
+                      className="group/reports relative pt-1"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setShowReportsSubmenu((prev) => !prev)}
+                        className={clsx(
+                          'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-all',
+                          isAnyAnalyticsActive
+                            ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm font-semibold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                        )}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <BarChart3
+                            className={clsx(
+                              'w-4 h-4 shrink-0 transition-colors',
+                              isAnyAnalyticsActive ? 'text-cyan-700' : 'text-slate-500 group-hover/reports:text-cyan-600'
+                            )}
+                          />
+                          {(isSidebarOpen || isMobileDrawerOpen) && (
+                            <span className="truncate">Reports &amp; Analytics</span>
+                          )}
+                        </div>
+                        {(isSidebarOpen || isMobileDrawerOpen) && (
+                          <ChevronDown
+                            className={clsx(
+                              'w-3.5 h-3.5 shrink-0 transition-transform duration-200',
+                              isSubmenuOpen
+                                ? 'rotate-180 text-cyan-700'
+                                : 'text-slate-400 group-hover/reports:rotate-180 group-hover/reports:text-cyan-600'
+                            )}
+                          />
+                        )}
+                      </button>
+
+                      {/* Expanded Sidebar Submenu (shows on CSS hover OR state OR active) */}
+                      {(isSidebarOpen || isMobileDrawerOpen) && (
+                        <div
+                          className={clsx(
+                            'ml-4 pl-3 border-l-2 border-cyan-300 space-y-1 pt-1 pb-1',
+                            isSubmenuOpen ? 'block' : 'hidden group-hover/reports:block'
+                          )}
+                        >
+                          <Link
+                            to="/staff/appointments?view=analytics"
+                            onClick={() => setIsMobileDrawerOpen(false)}
+                            className={clsx(
+                              'flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all',
+                              isOpdAnalyticsActive
+                                ? 'bg-cyan-600 text-white font-semibold shadow-sm'
+                                : 'text-slate-700 hover:text-cyan-800 hover:bg-cyan-50'
+                            )}
+                          >
+                            <Stethoscope className="w-3.5 h-3.5 shrink-0" />
+                            <span>OPD Analytics</span>
+                          </Link>
+                          <Link
+                            to="/staff/admissions?view=analytics"
+                            onClick={() => setIsMobileDrawerOpen(false)}
+                            className={clsx(
+                              'flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all',
+                              isIpdAnalyticsActive
+                                ? 'bg-cyan-600 text-white font-semibold shadow-sm'
+                                : 'text-slate-700 hover:text-cyan-800 hover:bg-cyan-50'
+                            )}
+                          >
+                            <Bed className="w-3.5 h-3.5 shrink-0" />
+                            <span>IPD Analytics</span>
+                          </Link>
+                        </div>
+                      )}
+
+                      {/* Collapsed Desktop Sidebar Flyout Submenu */}
+                      {!isSidebarOpen && !isMobileDrawerOpen && (
+                        <div className="hidden group-hover/reports:block absolute left-full top-0 ml-2 w-48 p-2 rounded-xl bg-white border border-slate-200 shadow-xl z-50 space-y-1">
+                          <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Reports &amp; Analytics
+                          </div>
+                          <Link
+                            to="/staff/appointments?view=analytics"
+                            className={clsx(
+                              'flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition',
+                              isOpdAnalyticsActive
+                                ? 'bg-cyan-600 text-white font-semibold'
+                                : 'text-slate-700 hover:bg-cyan-50 hover:text-cyan-800'
+                            )}
+                          >
+                            <Stethoscope className="w-3.5 h-3.5 shrink-0" />
+                            <span>OPD Analytics</span>
+                          </Link>
+                          <Link
+                            to="/staff/admissions?view=analytics"
+                            className={clsx(
+                              'flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition',
+                              isIpdAnalyticsActive
+                                ? 'bg-cyan-600 text-white font-semibold'
+                                : 'text-slate-700 hover:bg-cyan-50 hover:text-cyan-800'
+                            )}
+                          >
+                            <Bed className="w-3.5 h-3.5 shrink-0" />
+                            <span>IPD Analytics</span>
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()
+              )}
             </div>
           ))}
         </div>

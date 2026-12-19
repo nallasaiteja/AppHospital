@@ -37,18 +37,21 @@ export const AppointmentsPage: React.FC = () => {
 
   // Strict Receptionist-Only Access Control for Appointment Booking & Token Issuing
   const isReceptionist = role === 'RECEPTIONIST';
+  const isAnalyticsMode = new URLSearchParams(location.search).get('view') === 'analytics';
   const canConductConsultation = ['DOCTOR', 'MEDICAL_DIRECTOR', 'DEPARTMENT_HEAD'].includes(role || '');
 
-  // Active navigation tab (Receptionists open directly on the scrollable Book Appointment form)
+  // Active navigation tab:
+  // - Receptionist on /staff/appointments -> opens directly on scrollable Book Appointment ('book')
+  // - Receptionist on /staff/appointments?view=analytics (OPD Analytics) -> shows ONLY the 3 analytics/queue sections ('queue', 'schedules', 'reports')
   const [activeTab, setActiveTab] = useState<'queue' | 'book' | 'schedules' | 'reports'>(
-    role === 'RECEPTIONIST' ? 'book' : 'queue'
+    role === 'RECEPTIONIST' ? (isAnalyticsMode ? 'queue' : 'book') : 'queue'
   );
 
   useEffect(() => {
     if (role === 'RECEPTIONIST') {
-      setActiveTab('book');
+      setActiveTab(isAnalyticsMode ? 'queue' : 'book');
     }
-  }, [role]);
+  }, [role, isAnalyticsMode]);
 
   // Date and filters
   const [selectedDate, setSelectedDate] = useState<string>(getLocalTodayDateString());
@@ -542,20 +545,25 @@ export const AppointmentsPage: React.FC = () => {
       setBookingError('Access Denied: Only Receptionists are permitted to book appointments.');
       return;
     }
-    if (!bookingPatientId) {
-      setBookingError('Please select or register a patient.');
-      return;
-    }
-    if (!selectedSlot) {
-      setBookingError('Please select a valid available time slot.');
-      return;
-    }
+
+    const missingFields: string[] = [];
+    if (!bookingPatientId) missingFields.push('Patient');
+    if (!bookingDoctorId) missingFields.push('Consulting Doctor');
+    if (!bookingDate) missingFields.push('Appointment Date');
+    if (!bookingReason.trim()) missingFields.push('Chief Reason for Visit');
+    if (!selectedSlot) missingFields.push('Available Doctor Time Slot');
     if (paymentMethod === 'CASH' && !cashReceivedConfirmed) {
-      setBookingError(`Please confirm that ${consultationFeeInfo?.formatted_amount || 'the consultation fee'} in Cash has been received before confirming the appointment.`);
-      return;
+      missingFields.push(`Cash Payment Confirmation (${consultationFeeInfo?.formatted_amount || 'Consultation Fee'})`);
     }
     if (paymentMethod === 'ONLINE' && (!onlineVerifiedData || onlinePaymentStatus !== 'VERIFIED')) {
-      setBookingError('Please complete and verify the Online (Razorpay) payment before confirming the appointment.');
+      missingFields.push('Verified Online Payment (Razorpay)');
+    }
+
+    if (missingFields.length > 0) {
+      setBookingError(
+        `Please complete the following required fields before booking: ${missingFields.join(', ')}.`
+      );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -1269,7 +1277,11 @@ export const AppointmentsPage: React.FC = () => {
             </div>
             <div>
               <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                {t('navigation.appointments', 'Outpatient Department (OPD) & Appointments')}
+                {isReceptionist && isAnalyticsMode
+                  ? 'OPD Analytics & Live Queue Operations'
+                  : isReceptionist
+                    ? 'Book Outpatient Appointment (OPD)'
+                    : t('navigation.appointments', 'Outpatient Department (OPD) & Appointments')}
               </h1>
               <p className="text-xs text-slate-500">
                 {t('appointments.subtitle', 'Multi-Specialty Clinic Management • Collision Prevention • Walk-in Tokens • Integrated EMR & Rx')}
@@ -1293,17 +1305,19 @@ export const AppointmentsPage: React.FC = () => {
                 <UserPlus className="w-4 h-4" />
                 {t('appointments.walkInToken', 'Walk-in Token')}
               </button>
-              <button
-                onClick={() => {
-                  setBookingError(null);
-                  resetPaymentState();
-                  setActiveTab('book');
-                }}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-bold text-xs hover:brightness-105 shadow-md shadow-cyan-600/20 transition"
-              >
-                <Plus className="w-4 h-4" />
-                {t('appointments.bookAppointment', 'Book Appointment')}
-              </button>
+              {!isAnalyticsMode && (
+                <button
+                  onClick={() => {
+                    setBookingError(null);
+                    resetPaymentState();
+                    setActiveTab('book');
+                  }}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-bold text-xs hover:brightness-105 shadow-md shadow-cyan-600/20 transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  {t('appointments.bookAppointment', 'Book Appointment')}
+                </button>
+              )}
             </>
           )}
           <button
@@ -1334,58 +1348,45 @@ export const AppointmentsPage: React.FC = () => {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto custom-scrollbar whitespace-nowrap">
-        {isReceptionist && (
+      {(!isReceptionist || isAnalyticsMode) && (
+        <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto custom-scrollbar whitespace-nowrap">
           <button
-            onClick={() => {
-              setBookingError(null);
-              setActiveTab('book');
-            }}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${activeTab === 'book'
-                ? 'bg-cyan-600 text-white border border-cyan-600 shadow-sm font-bold'
+            onClick={() => setActiveTab('queue')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${activeTab === 'queue'
+                ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm font-bold'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
           >
-            <Plus className="w-4 h-4" />
-            {t('appointments.bookAppointment', 'Book Appointment')}
+            <Activity className="w-4 h-4" />
+            {t('appointments.liveQueueTab', 'Live OPD Queue & Dashboard')}
           </button>
-        )}
-        <button
-          onClick={() => setActiveTab('queue')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${activeTab === 'queue'
-              ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm font-bold'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-        >
-          <Activity className="w-4 h-4" />
-          {t('appointments.liveQueueTab', 'Live OPD Queue & Dashboard')}
-        </button>
-        <button
-          onClick={() => setActiveTab('schedules')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${activeTab === 'schedules'
-              ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm font-bold'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-        >
-          <CalendarCheck className="w-4 h-4" />
-          {t('appointments.schedulesTab', 'Doctor Availability & Rosters')}
-        </button>
-        <button
-          onClick={() => setActiveTab('reports')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${activeTab === 'reports'
-              ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm font-bold'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-        >
-          <TrendingUp className="w-4 h-4" />
-          {t('appointments.reportsTab', 'Doctor & OPD Analytics Reports')}
-        </button>
-      </div>
+          <button
+            onClick={() => setActiveTab('schedules')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${activeTab === 'schedules'
+                ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm font-bold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+          >
+            <CalendarCheck className="w-4 h-4" />
+            {t('appointments.schedulesTab', 'Doctor Availability & Rosters')}
+          </button>
+          <button
+            onClick={() => setActiveTab('reports')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${activeTab === 'reports'
+                ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm font-bold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+          >
+            <TrendingUp className="w-4 h-4" />
+            {t('appointments.reportsTab', 'Doctor & OPD Analytics Reports')}
+          </button>
+        </div>
+      )}
 
       {/* TAB 0: SINGLE-PAGE SCROLLABLE BOOK APPOINTMENT (Default Opening View for Receptionist) */}
       {activeTab === 'book' && isReceptionist && (
         <div className="max-w-5xl mx-auto space-y-5 pb-10">
-          <form onSubmit={handleBookAppointment} className="space-y-5">
+          <form onSubmit={handleBookAppointment} noValidate className="space-y-5">
             {bookingError && <AlertBanner variant="error" title="Booking / Payment Error" message={bookingError} />}
 
             {/* Card 1: Patient Selection or Quick New Patient Registration */}
@@ -1857,13 +1858,7 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
                 <button
                   type="submit"
-                  disabled={
-                    bookingLoading ||
-                    !selectedSlot ||
-                    doctorSlots?.is_on_leave ||
-                    (paymentMethod === 'CASH' && !cashReceivedConfirmed) ||
-                    (paymentMethod === 'ONLINE' && onlinePaymentStatus !== 'VERIFIED')
-                  }
+                  disabled={bookingLoading || Boolean(doctorSlots?.is_on_leave)}
                   className="px-6 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 text-white hover:brightness-105 disabled:opacity-50 shadow-md shadow-cyan-600/20 transition"
                 >
                   {bookingLoading

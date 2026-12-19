@@ -133,6 +133,7 @@ export const PatientsPage: React.FC = () => {
   const [socialHistText, setSocialHistText] = useState('');
   const [insuranceProvider, setInsuranceProvider] = useState('');
   const [policyNumber, setPolicyNumber] = useState('');
+  const [aadhaarNumber, setAadhaarNumber] = useState('');
   const [referredByDoctor, setReferredByDoctor] = useState('');
   const [referredByPhone, setReferredByPhone] = useState('');
   const [initialConsent, setInitialConsent] = useState('GENERAL_TREATMENT');
@@ -350,6 +351,7 @@ export const PatientsPage: React.FC = () => {
     setSocialHistText('');
     setInsuranceProvider('');
     setPolicyNumber('');
+    setAadhaarNumber('');
     setInitialConsent('GENERAL_TREATMENT');
     setConsentNotes('');
     setAbhaImportStatus(null);
@@ -391,6 +393,7 @@ export const PatientsPage: React.FC = () => {
     const normPhone = normalizePhoneDigits(phoneNumber);
     const normEmPhone = normalizePhoneDigits(emergencyPhone);
     const normRefPhone = normalizePhoneDigits(referredByPhone);
+    const normAadhaar = aadhaarNumber.replace(/\D/g, '');
 
     if (!firstName.trim()) {
       errors.first_name = 'First name is required.';
@@ -412,6 +415,9 @@ export const PatientsPage: React.FC = () => {
     }
     if (!bloodGroup) {
       errors.blood_group = 'Blood group is required.';
+    }
+    if (!normAadhaar || normAadhaar.length !== 12) {
+      errors.aadhaar_number = 'A valid 12-digit Aadhaar number is required.';
     }
     if (referredByPhone.trim() && normRefPhone.length !== 10) {
       errors.referred_by_phone = 'Referring doctor phone must be a valid 10-digit number.';
@@ -446,13 +452,32 @@ export const PatientsPage: React.FC = () => {
       errors.emergency_contact_phone = 'A valid 10-digit emergency phone number is required.';
     }
 
+    const FIELD_LABELS: Record<string, string> = {
+      first_name: 'First Name',
+      last_name: 'Last Name',
+      date_of_birth: 'Date of Birth',
+      gender: 'Gender',
+      blood_group: 'Blood Group',
+      aadhaar_number: 'Aadhaar Number (12 Digits)',
+      phone_number: 'Mobile Phone Number',
+      email: 'Email Address',
+      address: 'Residential Address',
+      city: 'City',
+      state: 'State',
+      postal_code: 'Postal Code (PIN)',
+      emergency_contact_name: 'Emergency Contact Person',
+      emergency_contact_relation: 'Relationship to Patient',
+      emergency_contact_phone: 'Emergency Phone Number',
+      referred_by_phone: 'Referring Doctor Phone',
+    };
+
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
-      const count = Object.keys(errors).length;
+      const missingNames = Object.keys(errors).map((k) => FIELD_LABELS[k] || k);
       setRegError(
         duplicatePhoneMatch && errors.phone_number
           ? `Duplicate Patient Detected: Mobile number ${normPhone} is already registered to ${duplicatePhoneMatch.full_name} (${duplicatePhoneMatch.medical_record_number}).`
-          : `Please complete all required fields (${count} ${count === 1 ? 'field needs' : 'fields need'} attention).`
+          : `Please fill the following required fields before submitting: ${missingNames.join(', ')}.`
       );
       const firstKey = Object.keys(errors)[0];
       const el = document.getElementById(`reg-field-${firstKey}`);
@@ -492,6 +517,7 @@ export const PatientsPage: React.FC = () => {
         social_history: socialHistText.trim(),
         insurance_provider: insuranceProvider.trim(),
         insurance_policy_number: policyNumber.trim(),
+        aadhaar_number: normAadhaar,
         referred_by_doctor: referredByDoctor.trim() || undefined,
         referred_by_phone: normRefPhone || undefined,
         initial_consent_type: initialConsent,
@@ -801,9 +827,30 @@ export const PatientsPage: React.FC = () => {
           {regError && (
             <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-3 shadow-sm">
               <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-              <div className="flex-1 space-y-1">
+              <div className="flex-1 space-y-2">
                 <div className="text-sm font-bold text-rose-900">Registration Cannot Be Submitted</div>
                 <div className="text-xs text-rose-800">{regError}</div>
+                {Object.keys(fieldErrors).length > 0 && !duplicatePhoneMatch && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {Object.entries(fieldErrors).map(([key, msg]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          const el = document.getElementById(`reg-field-${key}`);
+                          if (el) {
+                            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            el.focus();
+                          }
+                        }}
+                        title={msg}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-rose-300 hover:bg-rose-100 text-rose-800 text-[11px] font-semibold transition"
+                      >
+                        • {key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {duplicatePhoneMatch && (
                   <div className="pt-1.5 flex items-center gap-2 flex-wrap">
                     <button
@@ -985,6 +1032,31 @@ export const PatientsPage: React.FC = () => {
                     { value: 'O-', label: 'O-' },
                   ]}
                 />
+              </div>
+
+              {/* Mandatory Aadhaar Details */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  id="reg-field-aadhaar_number"
+                  label="Aadhaar Number (12 Digits)"
+                  inputMode="numeric"
+                  maxLength={14}
+                  value={aadhaarNumber}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 12);
+                    const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+                    setAadhaarNumber(formatted);
+                    clearFieldError('aadhaar_number');
+                  }}
+                  placeholder="e.g. 1234 5678 9012"
+                  error={fieldErrors.aadhaar_number}
+                  required
+                />
+                <div className="flex items-end pb-1">
+                  <div className="w-full p-2.5 rounded-xl bg-cyan-50/70 border border-cyan-200 text-[11px] text-cyan-900">
+                    <strong>KYC Verification:</strong> 12-digit Aadhaar number is mandatory for patient identity verification &amp; duplicate prevention.
+                  </div>
+                </div>
               </div>
 
               {/* Referred By (Optional Doctor Referral Block) */}

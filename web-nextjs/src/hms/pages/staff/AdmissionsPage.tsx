@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Bed as BedIcon,
   Building2,
@@ -54,10 +55,23 @@ export const AdmissionsPage: React.FC = () => {
   const { t } = useTranslation();
   const { currentBranch } = useBranch();
   const { role } = useAuth();
+  const location = useLocation();
   const isReadOnlyRole = ['BRANCH_MANAGER', 'HOSPITAL_ADMIN', 'AUDITOR'].includes(role || '');
+  const isReceptionist = role === 'RECEPTIONIST';
+  const isAnalyticsMode = new URLSearchParams(location.search).get('view') === 'analytics';
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'census' | 'admissions' | 'transfers' | 'running_bills' | 'discharge' | 'reports'
-  >('dashboard');
+    'admit' | 'dashboard' | 'census' | 'admissions' | 'transfers' | 'running_bills' | 'discharge' | 'reports'
+  >(!isReadOnlyRole && !isAnalyticsMode ? 'admit' : 'dashboard');
+  const [admitPatientSearch, setAdmitPatientSearch] = useState('');
+
+  useEffect(() => {
+    if (!role) return;
+    if (isAnalyticsMode || ['BRANCH_MANAGER', 'HOSPITAL_ADMIN', 'AUDITOR'].includes(role)) {
+      setActiveTab('dashboard');
+    } else {
+      setActiveTab('admit');
+    }
+  }, [role, isAnalyticsMode]);
 
   // Main data states
   const [dashboardStats, setDashboardStats] = useState<EmergencyIPDDashboardStats | null>(null);
@@ -197,6 +211,26 @@ export const AdmissionsPage: React.FC = () => {
   const handleCreateAdmissionRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     setAlertError(null);
+
+    const missingFields: string[] = [];
+    if (!reqPatientId) missingFields.push('Patient');
+    if (!reqSource) missingFields.push('Admission Source');
+    if (!reqPriority) missingFields.push('Admission Priority');
+    if (!reqWardType) missingFields.push('Requested Ward Type');
+    if (!reqDoctorId) missingFields.push('Admitting Consultant Doctor');
+    if (!reqDiagnosis.trim()) missingFields.push('Provisional Diagnosis & Clinical Indication');
+    if (!reqExpectedStayDays || parseInt(reqExpectedStayDays, 10) < 1) {
+      missingFields.push('Expected Stay (Days)');
+    }
+
+    if (missingFields.length > 0) {
+      setAlertError(
+        `Please fill the following required fields before submitting admission: ${missingFields.join(', ')}.`
+      );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     try {
       const expDate = new Date();
       expDate.setDate(expDate.getDate() + parseInt(reqExpectedStayDays || '4'));
@@ -567,7 +601,11 @@ export const AdmissionsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-white flex items-center gap-2">
             <Building2 className="w-6 h-6 text-cyan-400" />
-            {t('admissions.title', 'Inpatient Department (IPD) & Bed Census Hub')}
+            {isReceptionist && isAnalyticsMode
+              ? 'IPD Analytics & Bed Census Hub'
+              : isReceptionist
+                ? 'Admit New Patient (IPD)'
+                : t('admissions.title', 'Inpatient Department (IPD) & Bed Census Hub')}
           </h1>
           <p className="text-sm text-slate-400 mt-1">
             {t('admissions.subtitle', 'Real-time multi-specialty ward bed management, atomic patient transfers, running bills, and 4-point discharge clearance.')}
@@ -575,13 +613,13 @@ export const AdmissionsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          {!isReadOnlyRole && (
+          {!isReadOnlyRole && !isAnalyticsMode && (
             <button
-              onClick={() => setShowRequestAdmissionModal(true)}
+              onClick={() => setActiveTab('admit')}
               className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-bold text-xs hover:brightness-110 shadow-lg shadow-cyan-500/20 transition"
             >
               <UserPlus className="w-4 h-4" />
-              {t('admissions.admitNewPatient', 'New Admission Request')}
+              {t('admissions.admitNewPatient', 'Admit New Patient')}
             </button>
           )}
           <button
@@ -597,68 +635,308 @@ export const AdmissionsPage: React.FC = () => {
       {alertSuccess && <AlertBanner type="success" message={alertSuccess} onClose={() => setAlertSuccess(null)} />}
       {alertError && <AlertBanner type="error" message={alertError} onClose={() => setAlertError(null)} />}
 
-      {/* Tabs Navigation */}
-      <div className="flex items-center gap-2 border-b border-slate-800 overflow-x-auto pb-2">
-        <button
-          onClick={() => setActiveTab('dashboard')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
-            activeTab === 'dashboard'
-              ? 'bg-cyan-500 text-slate-950 font-bold'
-              : 'text-slate-400 hover:text-white hover:bg-slate-900'
-          }`}
-        >
-          <Activity className="w-4 h-4" />
-          {t('admissions.ipdOverview', 'IPD Overview & Stats')}
-        </button>
+      {/* Tabs Navigation (Receptionist in IPD & Admissions sees scrollable Admit New Patient; in IPD Analytics sees the other 5 sections) */}
+      {(!isReceptionist || isAnalyticsMode) && (
+        <div className="flex items-center gap-2 border-b border-slate-800 overflow-x-auto pb-2">
+          {!isReadOnlyRole && !isAnalyticsMode && (
+            <button
+              onClick={() => setActiveTab('admit')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
+                activeTab === 'admit'
+                  ? 'bg-cyan-500 text-slate-950 font-bold'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-900'
+              }`}
+            >
+              <UserPlus className="w-4 h-4" />
+              {t('admissions.admitNewPatient', 'Admit New Patient')}
+            </button>
+          )}
 
-        <button
-          onClick={() => setActiveTab('census')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
-            activeTab === 'census'
-              ? 'bg-cyan-500 text-slate-950 font-bold'
-              : 'text-slate-400 hover:text-white hover:bg-slate-900'
-          }`}
-        >
-          <BedIcon className="w-4 h-4" />
-          {t('admissions.inpatientCensus', 'Bed Grid & Turnover')} ({beds.length})
-        </button>
+          <button
+            onClick={() => setActiveTab('dashboard')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
+              activeTab === 'dashboard'
+                ? 'bg-cyan-500 text-slate-950 font-bold'
+                : 'text-slate-400 hover:text-white hover:bg-slate-900'
+            }`}
+          >
+            <Activity className="w-4 h-4" />
+            {t('admissions.ipdOverview', 'IPD Overview & Stats')}
+          </button>
 
-        <button
-          onClick={() => setActiveTab('admissions')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
-            activeTab === 'admissions'
-              ? 'bg-cyan-500 text-slate-950 font-bold'
-              : 'text-slate-400 hover:text-white hover:bg-slate-900'
-          }`}
-        >
-          <Building2 className="w-4 h-4" />
-          {t('admissions.admissionsList', 'Admissions & Requests')} ({admissions.length})
-        </button>
+          <button
+            onClick={() => setActiveTab('census')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
+              activeTab === 'census'
+                ? 'bg-cyan-500 text-slate-950 font-bold'
+                : 'text-slate-400 hover:text-white hover:bg-slate-900'
+            }`}
+          >
+            <BedIcon className="w-4 h-4" />
+            {t('admissions.inpatientCensus', 'Bed Grid & Turnover')} ({beds.length})
+          </button>
 
-        <button
-          onClick={() => setActiveTab('transfers')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
-            activeTab === 'transfers'
-              ? 'bg-cyan-500 text-slate-950 font-bold'
-              : 'text-slate-400 hover:text-white hover:bg-slate-900'
-          }`}
-        >
-          <ArrowRightLeft className="w-4 h-4" />
-          {t('admissions.patientTransfers', 'Patient Transfers')} ({transfers.length})
-        </button>
+          <button
+            onClick={() => setActiveTab('admissions')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
+              activeTab === 'admissions'
+                ? 'bg-cyan-500 text-slate-950 font-bold'
+                : 'text-slate-400 hover:text-white hover:bg-slate-900'
+            }`}
+          >
+            <Building2 className="w-4 h-4" />
+            {t('admissions.admissionsList', 'Admissions & Requests')} ({admissions.length})
+          </button>
 
-        <button
-          onClick={() => setActiveTab('reports')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
-            activeTab === 'reports'
-              ? 'bg-cyan-500 text-slate-950 font-bold'
-              : 'text-slate-400 hover:text-white hover:bg-slate-900'
-          }`}
-        >
-          <TrendingUp className="w-4 h-4" />
-          {t('admissions.readmissionReports', 'Readmission & ALOS Reports')}
-        </button>
-      </div>
+          <button
+            onClick={() => setActiveTab('transfers')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
+              activeTab === 'transfers'
+                ? 'bg-cyan-500 text-slate-950 font-bold'
+                : 'text-slate-400 hover:text-white hover:bg-slate-900'
+            }`}
+          >
+            <ArrowRightLeft className="w-4 h-4" />
+            {t('admissions.patientTransfers', 'Patient Transfers')} ({transfers.length})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('reports')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
+              activeTab === 'reports'
+                ? 'bg-cyan-500 text-slate-950 font-bold'
+                : 'text-slate-400 hover:text-white hover:bg-slate-900'
+            }`}
+          >
+            <TrendingUp className="w-4 h-4" />
+            {t('admissions.readmissionReports', 'Readmission & ALOS Reports')}
+          </button>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* TAB 0: SINGLE-PAGE SCROLLABLE ADMIT NEW PATIENT          */}
+      {/* ======================================================== */}
+      {activeTab === 'admit' && !isReadOnlyRole && (
+        <div className="max-w-5xl mx-auto space-y-5 pb-10">
+          <form onSubmit={handleCreateAdmissionRequest} noValidate className="space-y-5">
+            {/* Card 1: Patient Selection */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-cyan-600" />
+                  1. Select Patient for Inpatient Admission
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Search by patient name, MRN, or phone number and choose the patient to admit.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Filter Patient by Name / MRN / Phone
+                  </label>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={admitPatientSearch}
+                      onChange={(e) => setAdmitPatientSearch(e.target.value)}
+                      placeholder="Type patient name, MRN, or phone..."
+                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-500/15"
+                    />
+                  </div>
+                </div>
+
+                <Select
+                  label="Patient"
+                  placeholder="Select Registered Patient..."
+                  value={reqPatientId}
+                  onChange={(e) => {
+                    const pid = e.target.value;
+                    setReqPatientId(pid);
+                    const found = patients.find((p) => p.id === pid);
+                    if (found) {
+                      setReqReferredByDoctor(found.referred_by_doctor || '');
+                      setReqReferredByPhone(found.referred_by_phone || '');
+                    }
+                  }}
+                  options={patients
+                    .filter((p) => {
+                      const q = admitPatientSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      const full = `${p.user_profile?.first_name || ''} ${p.user_profile?.last_name || ''} ${p.medical_record_number || ''} ${p.user_profile?.phone_number || ''}`.toLowerCase();
+                      return full.includes(q);
+                    })
+                    .map((p) => ({
+                      value: p.id,
+                      label: `${p.user_profile?.first_name || ''} ${p.user_profile?.last_name || ''} (${p.medical_record_number}) — ${p.user_profile?.phone_number || ''}`,
+                    }))}
+                  required
+                />
+              </div>
+            </div>
+
+            {/* Card 2: Admission Source, Priority, Ward & Admitting Doctor */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-cyan-600" />
+                  2. Admission Classification, Ward &amp; Consultant Doctor
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Specify admission source, clinical priority, requested ward type, and admitting doctor.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Select
+                  label="Admission Source"
+                  value={reqSource}
+                  onChange={(e) => setReqSource(e.target.value as any)}
+                  options={[
+                    { value: 'OPD', label: 'OPD Consultation' },
+                    { value: 'EMERGENCY', label: 'Emergency Casualty' },
+                    { value: 'DIRECT', label: 'Direct Planned Admission' },
+                    { value: 'TRANSFER', label: 'Hospital Transfer' },
+                  ]}
+                  required
+                />
+
+                <Select
+                  label="Admission Priority"
+                  value={reqPriority}
+                  onChange={(e) => setReqPriority(e.target.value as any)}
+                  options={[
+                    { value: 'ROUTINE', label: 'Routine (Elective)' },
+                    { value: 'URGENT', label: 'Urgent (Within 4 hrs)' },
+                    { value: 'STAT_EMERGENCY', label: '🚨 STAT Emergency' },
+                  ]}
+                  required
+                />
+
+                <Select
+                  label="Requested Ward Type"
+                  value={reqWardType}
+                  onChange={(e) => setReqWardType(e.target.value)}
+                  options={[
+                    { value: 'GENERAL', label: 'General Ward' },
+                    { value: 'SEMI_PRIVATE', label: 'Semi-Private Room' },
+                    { value: 'PRIVATE', label: 'Private Room' },
+                    { value: 'ICU', label: 'Intensive Care Unit (ICU)' },
+                    { value: 'CCU', label: 'Coronary Care Unit (CCU)' },
+                  ]}
+                  required
+                />
+              </div>
+
+              <Select
+                label="Admitting Consultant Doctor"
+                placeholder="Select Admitting Doctor..."
+                value={reqDoctorId}
+                onChange={(e) => setReqDoctorId(e.target.value)}
+                options={doctors.map((d) => {
+                  const rawName = d?.user_profile?.full_name || `${d?.user_profile?.first_name || ''} ${d?.user_profile?.last_name || ''}`.trim() || 'Physician';
+                  const cleanName = rawName.replace(/^Dr\.?\s*/i, '');
+                  const specialty = d?.specialization || d?.designation || d?.department_name || 'Consultant';
+                  return {
+                    value: d.id,
+                    label: `Dr. ${cleanName} (${specialty})`,
+                  };
+                })}
+                required
+              />
+            </div>
+
+            {/* Card 3: Clinical Indication, Stay & Advance Deposit */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Stethoscope className="w-4 h-4 text-cyan-600" />
+                  3. Clinical Indication, Expected Stay &amp; Advance Deposit
+                </h2>
+              </div>
+
+              <Input
+                label="Provisional Diagnosis & Clinical Indication"
+                value={reqDiagnosis}
+                onChange={(e) => setReqDiagnosis(e.target.value)}
+                placeholder="e.g. Acute exacerbation of COPD with respiratory distress"
+                required
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Expected Stay (Days)"
+                  type="number"
+                  value={reqExpectedStayDays}
+                  onChange={(e) => setReqExpectedStayDays(e.target.value)}
+                  min="1"
+                  max="60"
+                  required
+                />
+                <Input
+                  label="Admission Advance Deposit (₹)"
+                  type="number"
+                  value={reqDepositAmount}
+                  onChange={(e) => setReqDepositAmount(e.target.value)}
+                  min="0"
+                />
+              </div>
+            </div>
+
+            {/* Card 4: Referred By Doctor (Optional) & Submit */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-base font-bold text-slate-900">
+                  4. Referred By Doctor / Clinic <span className="text-xs font-normal text-slate-400">(Optional)</span>
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Auto-populated if recorded during patient registration, or enter referring doctor details below.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Referred By (Doctor Name)"
+                  value={reqReferredByDoctor}
+                  onChange={(e) => setReqReferredByDoctor(e.target.value)}
+                  placeholder="e.g. Dr. Srinivas Rao (Care Clinic)"
+                />
+                <Input
+                  label="Referring Doctor Phone"
+                  type="tel"
+                  value={reqReferredByPhone}
+                  onChange={(e) => setReqReferredByPhone(e.target.value)}
+                  placeholder="e.g. 9876543210"
+                />
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                <span className="text-xs text-slate-500">
+                  Submitting creates an IPD admission request ready for immediate bed allocation.
+                </span>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('admissions')}
+                    className="px-4 py-2.5 text-xs font-semibold rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    View Admissions List
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 text-white hover:brightness-105 shadow-md shadow-cyan-600/20 transition"
+                  >
+                    Submit Admission Request
+                  </button>
+                </div>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* ======================================================== */}
       {/* TAB 1: IPD OVERVIEW & STATS DASHBOARD                     */}
