@@ -16,10 +16,11 @@ import {
   isValidPersonName,
   isValidPlaceOrRelation,
   isValidIndianMobile,
-  isValidAadhaar,
   isValidPinCode,
   validateDob,
   isMeaningfulText,
+  GOVT_ID_OPTIONS,
+  validateOptionalGovtId,
 } from '../../utils/formValidators';
 import { DataTable, Column } from '../../components/common/DataTable';
 import { StatCard } from '../../components/common/StatCard';
@@ -103,9 +104,9 @@ export const AppointmentsPage: React.FC = () => {
   const [tokenReceipt, setTokenReceipt] = useState<any | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState<boolean>(false);
 
-  // Patient Search & Inline Quick Patient Registration State (Receptionist Workflow Step 1)
+  // Patient Search & Inline Quick Patient Registration State (Quick Registration is DEFAULT in OPD)
   const [patientSearchQuery, setPatientSearchQuery] = useState<string>('');
-  const [showQuickRegForm, setShowQuickRegForm] = useState<boolean>(false);
+  const [showQuickRegForm, setShowQuickRegForm] = useState<boolean>(true);
   const [quickRegLoading, setQuickRegLoading] = useState<boolean>(false);
   const [quickRegError, setQuickRegError] = useState<string | null>(null);
   const [quickFirstName, setQuickFirstName] = useState<string>('');
@@ -114,7 +115,8 @@ export const AppointmentsPage: React.FC = () => {
   const [quickGender, setQuickGender] = useState<'MALE' | 'FEMALE' | 'OTHER'>('MALE');
   const [quickBloodGroup, setQuickBloodGroup] = useState<string>('O+');
   const [quickDob, setQuickDob] = useState<string>('');
-  const [quickAadhaar, setQuickAadhaar] = useState<string>('');
+  const [quickGovtIdType, setQuickGovtIdType] = useState<string>('');
+  const [quickGovtIdNumber, setQuickGovtIdNumber] = useState<string>('');
   const [quickAddress, setQuickAddress] = useState<string>('');
   const [quickCity, setQuickCity] = useState<string>('');
   const [quickState, setQuickState] = useState<string>('');
@@ -402,7 +404,6 @@ export const AppointmentsPage: React.FC = () => {
     setOnlinePaymentStatus('IDLE');
     setOnlinePaymentError(null);
     setBookingError(null);
-    setShowQuickRegForm(false);
     setQuickRegError(null);
   };
 
@@ -463,14 +464,15 @@ export const AppointmentsPage: React.FC = () => {
     const normPhone = normalizeIndianPhone(quickPhone);
     const normEmPhone = normalizeIndianPhone(quickEmergencyPhone);
     const normRefPhone = normalizeIndianPhone(quickReferredByPhone);
-    const normAadhaar = (quickAadhaar || '').replace(/\D/g, '');
+    const cleanGovtId = quickGovtIdType === 'AADHAAR' ? quickGovtIdNumber.replace(/\D/g, '') : quickGovtIdNumber.trim().toUpperCase();
 
     if (!isValidPersonName(quickFirstName)) errs.first_name = 'First Name (min 2 letters, no digits)';
     if (!isValidPersonName(quickLastName)) errs.last_name = 'Last Name (min 2 letters, no digits)';
     const dobErr = validateDob(quickDob);
     if (dobErr) errs.date_of_birth = dobErr;
     if (!quickBloodGroup) errs.blood_group = 'Blood Group';
-    if (!isValidAadhaar(normAadhaar)) errs.aadhaar_number = 'Valid 12-digit Aadhaar (starts with 2–9)';
+    const govtIdErr = validateOptionalGovtId(quickGovtIdType || 'AADHAAR', quickGovtIdNumber);
+    if (govtIdErr) errs.govt_id_number = govtIdErr;
     if (!isValidIndianMobile(quickPhone)) errs.phone_number = 'Valid 10-digit Mobile (starts with 6–9)';
     if (!isMeaningfulText(quickAddress, 5)) errs.address = 'Residential Address (min 5 chars)';
     if (!isValidPlaceOrRelation(quickCity)) errs.city = 'City (letters only)';
@@ -502,7 +504,9 @@ export const AppointmentsPage: React.FC = () => {
         first_name: quickFirstName.trim(),
         last_name: quickLastName.trim(),
         phone_number: normPhone,
-        aadhaar_number: normAadhaar,
+        govt_id_type: cleanGovtId ? (quickGovtIdType || 'AADHAAR') : undefined,
+        govt_id_number: cleanGovtId || undefined,
+        aadhaar_number: cleanGovtId && (quickGovtIdType === 'AADHAAR' || !quickGovtIdType) ? cleanGovtId : undefined,
         gender: quickGender,
         blood_group: quickBloodGroup,
         date_of_birth: quickDob,
@@ -531,7 +535,8 @@ export const AppointmentsPage: React.FC = () => {
       setQuickLastName('');
       setQuickPhone('');
       setQuickDob('');
-      setQuickAadhaar('');
+      setQuickGovtIdType('');
+      setQuickGovtIdNumber('');
       setQuickAddress('');
       setQuickCity('');
       setQuickState('');
@@ -619,29 +624,14 @@ export const AppointmentsPage: React.FC = () => {
     }
 
     const missingFields: string[] = [];
-    if (!bookingPatientId) missingFields.push('Patient');
-    if (!bookingDoctorId) missingFields.push('Consulting Doctor');
-    if (!bookingDate) missingFields.push('Appointment Date');
-    if (!bookingReason.trim() || !isMeaningfulText(bookingReason, 3)) {
-      missingFields.push('Chief Reason for Visit (enter meaningful text, min 3 chars)');
-    }
-    if (opdReferredByDoctor.trim() && !isMeaningfulText(opdReferredByDoctor, 2)) {
-      missingFields.push('Referred By Doctor Name (enter valid name)');
-    }
+    if (!bookingPatientId) missingFields.push('Patient (save Quick Registration or select an existing patient)');
     if (opdReferredByPhone.trim() && !isValidIndianMobile(opdReferredByPhone)) {
       missingFields.push('Referring Doctor Phone (valid 10-digit mobile starting with 6–9)');
-    }
-    if (!selectedSlot) missingFields.push('Available Doctor Time Slot');
-    if (paymentMethod === 'CASH' && !cashReceivedConfirmed) {
-      missingFields.push(`Cash Payment Confirmation (${consultationFeeInfo?.formatted_amount || 'Consultation Fee'})`);
-    }
-    if (paymentMethod === 'ONLINE' && (!onlineVerifiedData || onlinePaymentStatus !== 'VERIFIED')) {
-      missingFields.push('Verified Online Payment (Razorpay)');
     }
 
     if (missingFields.length > 0) {
       setBookingError(
-        `Please complete the following required fields before booking: ${missingFields.join(', ')}.`
+        `Please check the following before booking: ${missingFields.join(', ')}.`
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -651,22 +641,22 @@ export const AppointmentsPage: React.FC = () => {
     try {
       const payload: any = {
         patient_id: bookingPatientId,
-        doctor_id: bookingDoctorId,
+        doctor_id: bookingDoctorId || undefined,
         branch_id: currentBranch?.id,
-        appointment_date: bookingDate,
-        time_slot: selectedSlot,
-        reason_for_visit: bookingReason || 'General Consultation',
+        appointment_date: bookingDate || getLocalTodayDateString(),
+        time_slot: selectedSlot || undefined,
+        reason_for_visit: bookingReason.trim() || 'General Consultation',
         payment_method: paymentMethod,
         referred_by_doctor: opdReferredByDoctor.trim() || undefined,
-        referred_by_phone: opdReferredByPhone.trim() || undefined,
+        referred_by_phone: opdReferredByPhone.trim() ? normalizeIndianPhone(opdReferredByPhone) : undefined,
       };
-      if (paymentMethod === 'CASH') {
+      if (paymentMethod === 'CASH' && cashReceivedConfirmed) {
         payload.cash_received_confirmed = true;
         if (cashReferenceNote.trim()) payload.transaction_reference = cashReferenceNote.trim();
-      } else {
-        payload.razorpay_order_id = onlineVerifiedData!.razorpay_order_id;
-        payload.razorpay_payment_id = onlineVerifiedData!.razorpay_payment_id;
-        payload.razorpay_signature = onlineVerifiedData!.razorpay_signature;
+      } else if (paymentMethod === 'ONLINE' && onlineVerifiedData && onlinePaymentStatus === 'VERIFIED') {
+        payload.razorpay_order_id = onlineVerifiedData.razorpay_order_id;
+        payload.razorpay_payment_id = onlineVerifiedData.razorpay_payment_id;
+        payload.razorpay_signature = onlineVerifiedData.razorpay_signature;
       }
 
       const res = await clinicalService.bookAppointment(payload);
@@ -1537,8 +1527,8 @@ export const AppointmentsPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Row 2: DOB, Gender, Blood Group, Aadhaar */}
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                  {/* Row 2: DOB, Gender, Blood Group */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-700 mb-1">Date of Birth <span className="text-rose-500">*</span></label>
                       <input
@@ -1573,20 +1563,44 @@ export const AppointmentsPage: React.FC = () => {
                         ))}
                       </select>
                     </div>
+                  </div>
+
+                  {/* Row 2b: Optional Government Identifier */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Aadhaar (12 Digits) <span className="text-rose-500">*</span></label>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Government ID Type (Optional)</label>
+                      <select
+                        value={quickGovtIdType}
+                        onChange={(e) => {
+                          setQuickGovtIdType(e.target.value);
+                          setQuickGovtIdNumber('');
+                          setQuickFieldErrors((p) => ({ ...p, govt_id_number: '' }));
+                        }}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900"
+                      >
+                        {GOVT_ID_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        {quickGovtIdType === 'AADHAAR' ? 'Aadhaar Number (Optional)' : 'Government ID Number (Optional)'}
+                      </label>
                       <input
                         type="text"
-                        inputMode="numeric"
-                        maxLength={14}
-                        placeholder="1234 5678 9012"
-                        value={quickAadhaar}
+                        placeholder={quickGovtIdType === 'AADHAAR' ? '2345 6789 0123' : quickGovtIdType === 'PAN' ? 'ABCDE1234F' : 'Enter Govt ID number (optional)'}
+                        value={quickGovtIdNumber}
                         onChange={(e) => {
-                          const d = e.target.value.replace(/\D/g, '').slice(0, 12);
-                          setQuickAadhaar(d.replace(/(\d{4})(?=\d)/g, '$1 '));
-                          setQuickFieldErrors((p) => ({ ...p, aadhaar_number: '' }));
+                          if (quickGovtIdType === 'AADHAAR') {
+                            const d = e.target.value.replace(/\D/g, '').slice(0, 12);
+                            setQuickGovtIdNumber(d.replace(/(\d{4})(?=\d)/g, '$1 '));
+                          } else {
+                            setQuickGovtIdNumber(e.target.value.toUpperCase());
+                          }
+                          setQuickFieldErrors((p) => ({ ...p, govt_id_number: '' }));
                         }}
-                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 font-mono ${quickFieldErrors.aadhaar_number ? 'border-rose-400' : 'border-slate-300'}`}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 font-mono ${quickFieldErrors.govt_id_number ? 'border-rose-400' : 'border-slate-300'}`}
                       />
                     </div>
                   </div>
@@ -1749,7 +1763,7 @@ export const AppointmentsPage: React.FC = () => {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <Select
-                  label="Consulting Doctor & Department"
+                  label="Consulting Doctor & Department (Optional)"
                   value={bookingDoctorId}
                   onChange={(e) => {
                     setBookingDoctorId(e.target.value);
@@ -1759,16 +1773,14 @@ export const AppointmentsPage: React.FC = () => {
                     value: d.id,
                     label: getDoctorLabel(d),
                   }))}
-                  required
                 />
 
                 <div>
                   <DateField
-                    label="Appointment Date (Today or Future)"
+                    label="Appointment Date (Today or Future — Optional)"
                     min={getLocalTodayDateString()}
                     value={bookingDate}
                     onChange={(e) => setBookingDate(e.target.value)}
-                    required
                   />
                   <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                     {[
@@ -1798,11 +1810,10 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
 
                 <Input
-                  label="Chief Reason for Visit"
+                  label="Chief Reason for Visit (Optional)"
                   value={bookingReason}
                   onChange={(e) => setBookingReason(e.target.value)}
                   placeholder="e.g. Follow-up consultation, fever"
-                  required
                 />
               </div>
 
@@ -1909,7 +1920,7 @@ export const AppointmentsPage: React.FC = () => {
                 <div>
                   <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                     <CreditCard className="w-4 h-4 text-emerald-600" />
-                    4. Mandatory Consultation Fee Collection
+                    4. Consultation Fee Collection <span className="text-xs font-normal text-slate-400">(Optional — can also be paid later at Billing Desk)</span>
                   </h2>
                   <p className="text-xs text-slate-500">
                     {consultationFeeInfo?.department_name ? `${consultationFeeInfo.department_name} • ` : ''}

@@ -30,11 +30,12 @@ import {
   isValidPersonName,
   isValidPlaceOrRelation,
   isValidIndianMobile,
-  isValidAadhaar,
   isValidPinCode,
   isValidEmail,
   validateDob,
   isMeaningfulText,
+  GOVT_ID_OPTIONS,
+  validateOptionalGovtId,
 } from '../../utils/formValidators';
 import { PatientProfile, PatientDashboardStats } from '../../types';
 import { DataTable, Column } from '../../components/common/DataTable';
@@ -98,6 +99,12 @@ export const PatientsPage: React.FC = () => {
   const [checkingPhone, setCheckingPhone] = useState(false);
   const regFormTopRef = useRef<HTMLDivElement | null>(null);
 
+  // Select Existing Patient (to auto-fill OPD/IPD details & add additional details)
+  const [existingPatientsList, setExistingPatientsList] = useState<PatientProfile[]>([]);
+  const [existingSearchQuery, setExistingSearchQuery] = useState('');
+  const [selectedExistingPatientId, setSelectedExistingPatientId] = useState('');
+  const [selectedExistingMrn, setSelectedExistingMrn] = useState('');
+
   useEffect(() => {
     if (role === 'RECEPTIONIST') {
       setActiveView('REGISTER');
@@ -143,7 +150,8 @@ export const PatientsPage: React.FC = () => {
   const [socialHistText, setSocialHistText] = useState('');
   const [insuranceProvider, setInsuranceProvider] = useState('');
   const [policyNumber, setPolicyNumber] = useState('');
-  const [aadhaarNumber, setAadhaarNumber] = useState('');
+  const [govtIdType, setGovtIdType] = useState('');
+  const [govtIdNumber, setGovtIdNumber] = useState('');
   const [referredByDoctor, setReferredByDoctor] = useState('');
   const [referredByPhone, setReferredByPhone] = useState('');
   const [initialConsent, setInitialConsent] = useState('GENERAL_TREATMENT');
@@ -275,14 +283,24 @@ export const PatientsPage: React.FC = () => {
 
   useEffect(() => {
     fetchStats();
+    patientService
+      .getPatients({ branch_id: currentBranch?.id, page: 1, page_size: 200 })
+      .then((res) => setExistingPatientsList(res.results || []))
+      .catch(() => {});
   }, [currentBranch?.id]);
 
   useEffect(() => {
     fetchPatients();
   }, [currentBranch?.id, searchTerm, genderFilter, statusFilter, page, pageSize]);
 
-  // Live duplicate phone number check against active hospital patients
+  // Live duplicate phone number check against active hospital patients (ONLY when registering a brand-new patient)
   useEffect(() => {
+    if (selectedExistingPatientId) {
+      setDuplicatePhoneMatch(null);
+      clearFieldError('phone_number');
+      setCheckingPhone(false);
+      return;
+    }
     const norm = normalizePhoneDigits(phoneNumber);
     if (norm.length !== 10) {
       setDuplicatePhoneMatch(null);
@@ -300,6 +318,7 @@ export const PatientsPage: React.FC = () => {
         if (cancelled) return;
         const found = (res.results || []).find(
           (p: PatientProfile) =>
+            p.id !== selectedExistingPatientId &&
             p.status !== 'MERGED' &&
             normalizePhoneDigits(p.user_profile?.phone_number || (p as any).phone_number || '') === norm
         );
@@ -334,9 +353,65 @@ export const PatientsPage: React.FC = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [phoneNumber]);
+  }, [phoneNumber, selectedExistingPatientId]);
+
+  const handleSelectExistingPatient = (pid: string) => {
+    setSelectedExistingPatientId(pid);
+    setRegError(null);
+    setRegSuccess(null);
+    setFieldErrors({});
+    setDuplicatePhoneMatch(null);
+    if (!pid) {
+      setSelectedExistingMrn('');
+      resetRegistrationForm();
+      return;
+    }
+    const found = existingPatientsList.find((p) => p.id === pid) || patients.find((p) => p.id === pid);
+    if (!found) return;
+    setSelectedExistingMrn(found.medical_record_number || '');
+    setFirstName(found.user_profile?.first_name || '');
+    setLastName(found.user_profile?.last_name || '');
+    const existingEmail = found.user_profile?.email || '';
+    setEmail(existingEmail.endsWith('@aurahms.org') ? '' : existingEmail);
+    setPhoneNumber(found.user_profile?.phone_number || '');
+    setDob(found.date_of_birth || '');
+    setGender((found.gender as any) || 'MALE');
+    setBloodGroup(found.blood_group || 'O+');
+    const gType = (found as any).govt_id_type || ((found as any).aadhaar_number ? 'AADHAAR' : '');
+    const gNum = (found as any).govt_id_number || (found as any).aadhaar_number || '';
+    setGovtIdType(gType);
+    setGovtIdNumber(
+      gType === 'AADHAAR' && gNum
+        ? String(gNum).replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 ')
+        : gNum
+    );
+    setAddress(found.address || '');
+    setCity(found.city || '');
+    setStateName(found.state || '');
+    setPostalCode(found.postal_code || '');
+    setEmergencyName(found.emergency_contact_name || '');
+    setEmergencyPhone(found.emergency_contact_phone || '');
+    setEmergencyRelation(found.emergency_contact_relation || '');
+    setReferredByDoctor((found as any).referred_by_doctor || '');
+    setReferredByPhone((found as any).referred_by_phone || '');
+    setAllergiesText(
+      Array.isArray(found.allergies)
+        ? found.allergies.map((a: any) => (typeof a === 'string' ? a : a?.allergen || '')).filter(Boolean).join(', ')
+        : ''
+    );
+    setConditionsText(Array.isArray(found.chronic_conditions) ? found.chronic_conditions.join(', ') : '');
+    setPastMedText(Array.isArray(found.past_medical_history) ? found.past_medical_history.join(', ') : '');
+    setPastSurgText(Array.isArray(found.past_surgical_history) ? found.past_surgical_history.join(', ') : '');
+    setFamilyHistText(found.family_history || '');
+    setSocialHistText(found.social_history || '');
+    setInsuranceProvider(found.insurance_provider || '');
+    setPolicyNumber(found.insurance_policy_number || '');
+  };
 
   const resetRegistrationForm = () => {
+    setSelectedExistingPatientId('');
+    setSelectedExistingMrn('');
+    setExistingSearchQuery('');
     setFirstName('');
     setLastName('');
     setEmail('');
@@ -361,7 +436,8 @@ export const PatientsPage: React.FC = () => {
     setSocialHistText('');
     setInsuranceProvider('');
     setPolicyNumber('');
-    setAadhaarNumber('');
+    setGovtIdType('');
+    setGovtIdNumber('');
     setInitialConsent('GENERAL_TREATMENT');
     setConsentNotes('');
     setAbhaImportStatus(null);
@@ -401,7 +477,7 @@ export const PatientsPage: React.FC = () => {
     const normPhone = normalizePhoneDigits(phoneNumber);
     const normEmPhone = normalizePhoneDigits(emergencyPhone);
     const normRefPhone = normalizePhoneDigits(referredByPhone);
-    const normAadhaar = aadhaarNumber.replace(/\D/g, '');
+    const cleanGovtId = govtIdType === 'AADHAAR' ? govtIdNumber.replace(/\D/g, '') : govtIdNumber.trim().toUpperCase();
 
     if (!firstName.trim()) {
       errors.first_name = 'First name is required.';
@@ -410,8 +486,8 @@ export const PatientsPage: React.FC = () => {
     }
     if (!lastName.trim()) {
       errors.last_name = 'Last name is required.';
-    } else if (!isValidPersonName(lastName)) {
-      errors.last_name = 'Last name must be at least 2 letters (no numbers or symbols).';
+    } else if (!isValidPersonName(lastName, 1)) {
+      errors.last_name = 'Last name must contain letters only (no numbers or symbols).';
     }
     const dobErr = validateDob(dob);
     if (dobErr) {
@@ -423,10 +499,9 @@ export const PatientsPage: React.FC = () => {
     if (!bloodGroup) {
       errors.blood_group = 'Blood group is required.';
     }
-    if (!normAadhaar) {
-      errors.aadhaar_number = 'Aadhaar number is required.';
-    } else if (!isValidAadhaar(normAadhaar)) {
-      errors.aadhaar_number = 'Enter a valid 12-digit Aadhaar number (cannot start with 0 or 1 or repeat a single digit).';
+    const govtIdErr = validateOptionalGovtId(govtIdType || 'AADHAAR', govtIdNumber);
+    if (govtIdErr) {
+      errors.govt_id_number = govtIdErr;
     }
     if (referredByDoctor.trim() && !isMeaningfulText(referredByDoctor, 2)) {
       errors.referred_by_doctor = 'Enter a valid referring doctor or clinic name.';
@@ -438,7 +513,7 @@ export const PatientsPage: React.FC = () => {
       errors.phone_number = 'Mobile phone number is required.';
     } else if (!isValidIndianMobile(phoneNumber)) {
       errors.phone_number = 'Enter a valid 10-digit mobile number starting with 6, 7, 8, or 9 (no dummy repeating digits).';
-    } else if (duplicatePhoneMatch) {
+    } else if (!selectedExistingPatientId && duplicatePhoneMatch) {
       errors.phone_number = `Duplicate phone: already registered to ${duplicatePhoneMatch.full_name} (${duplicatePhoneMatch.medical_record_number}).`;
     }
     if (email.trim() && !isValidEmail(email)) {
@@ -486,7 +561,7 @@ export const PatientsPage: React.FC = () => {
       date_of_birth: 'Date of Birth',
       gender: 'Gender',
       blood_group: 'Blood Group',
-      aadhaar_number: 'Aadhaar Number (12 Digits)',
+      govt_id_number: 'Government ID Number',
       phone_number: 'Mobile Phone Number',
       email: 'Email Address',
       address: 'Residential Address',
@@ -521,7 +596,7 @@ export const PatientsPage: React.FC = () => {
     setFieldErrors({});
     setRegLoading(true);
     try {
-      const res = await patientService.registerPatient({
+      const commonPayload: any = {
         first_name: firstName.trim(),
         last_name: lastName.trim(),
         email: email.trim() || undefined,
@@ -545,22 +620,42 @@ export const PatientsPage: React.FC = () => {
         social_history: socialHistText.trim(),
         insurance_provider: insuranceProvider.trim(),
         insurance_policy_number: policyNumber.trim(),
-        aadhaar_number: normAadhaar,
-        referred_by_doctor: referredByDoctor.trim() || undefined,
-        referred_by_phone: normRefPhone || undefined,
+        govt_id_type: cleanGovtId ? (govtIdType || 'AADHAAR') : '',
+        govt_id_number: cleanGovtId || '',
+        aadhaar_number: cleanGovtId && (govtIdType === 'AADHAAR' || !govtIdType) ? cleanGovtId : '',
+        referred_by_doctor: referredByDoctor.trim() || '',
+        referred_by_phone: normRefPhone || '',
         initial_consent_type: initialConsent,
         initial_consent_notes: consentNotes.trim(),
-      });
+      };
 
-      resetRegistrationForm();
-      setRegSuccess({
-        message: `Patient registered successfully! Medical Record Number: ${res.medical_record_number}`,
-        mrn: res.medical_record_number,
-        patientId: res.id,
-      });
+      let res: any;
+      if (selectedExistingPatientId) {
+        res = await patientService.updatePatient(selectedExistingPatientId, commonPayload);
+        const updatedMrn = res.medical_record_number || selectedExistingMrn;
+        resetRegistrationForm();
+        setRegSuccess({
+          message: `Existing patient record updated successfully! Medical Record Number: ${updatedMrn}`,
+          mrn: updatedMrn,
+          patientId: res.id,
+        });
+      } else {
+        res = await patientService.registerPatient(commonPayload);
+        resetRegistrationForm();
+        setRegSuccess({
+          message: `Patient registered successfully! Medical Record Number: ${res.medical_record_number}`,
+          mrn: res.medical_record_number,
+          patientId: res.id,
+        });
+      }
+
       regFormTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       fetchPatients();
       fetchStats();
+      patientService
+        .getPatients({ branch_id: currentBranch?.id, page: 1, page_size: 200 })
+        .then((listRes) => setExistingPatientsList(listRes.results || []))
+        .catch(() => {});
     } catch (err: any) {
       const data = err?.response?.data;
       if (data?.field_errors && typeof data.field_errors === 'object') {
@@ -985,6 +1080,74 @@ export const PatientsPage: React.FC = () => {
               </div>
             )}
 
+            {/* Select Existing Patient Card (Auto-fills OPD/IPD details so Receptionist can add additional details) */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-cyan-600" />
+                    Select Existing Patient (Optional — Auto-Fill &amp; Add Additional Details)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Search by patient name, MRN, or 10-digit phone number to load details entered during OPD / IPD and update or add more information below.
+                  </p>
+                </div>
+                {selectedExistingPatientId && (
+                  <button
+                    type="button"
+                    onClick={resetRegistrationForm}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-800 hover:bg-cyan-100 transition inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Switch to Register New Patient
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Search Patient by Name / MRN / Phone
+                  </label>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={existingSearchQuery}
+                      onChange={(e) => setExistingSearchQuery(e.target.value)}
+                      placeholder="Type name, MRN, or phone..."
+                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-500/15"
+                    />
+                  </div>
+                </div>
+                <Select
+                  label="Select Existing Patient"
+                  placeholder="Select Existing Patient (or leave blank to register new)..."
+                  value={selectedExistingPatientId}
+                  onChange={(e) => handleSelectExistingPatient(e.target.value)}
+                  options={existingPatientsList
+                    .filter((p) => {
+                      const q = existingSearchQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      const full = `${p.user_profile?.first_name || ''} ${p.user_profile?.last_name || ''} ${p.medical_record_number || ''} ${p.user_profile?.phone_number || ''}`.toLowerCase();
+                      return full.includes(q);
+                    })
+                    .map((p) => ({
+                      value: p.id,
+                      label: `${p.user_profile?.first_name || ''} ${p.user_profile?.last_name || ''} (${p.medical_record_number})${p.user_profile?.phone_number ? ` • ${p.user_profile.phone_number}` : ''}`,
+                    }))}
+                />
+              </div>
+
+              {selectedExistingPatientId && (
+                <div className="p-3 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-900 text-xs flex items-center justify-between flex-wrap gap-2">
+                  <span>
+                    Loaded existing patient <strong className="font-mono">{selectedExistingMrn}</strong> — all saved OPD/IPD details have been auto-filled below. Add or update any additional details and click <strong>Save &amp; Update Patient Details</strong>.
+                  </span>
+                </div>
+              )}
+            </div>
+
             {/* SECTION 1: Demographics & Referral */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -1062,28 +1225,51 @@ export const PatientsPage: React.FC = () => {
                 />
               </div>
 
-              {/* Mandatory Aadhaar Details */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Input
-                  id="reg-field-aadhaar_number"
-                  label="Aadhaar Number (12 Digits)"
-                  inputMode="numeric"
-                  maxLength={14}
-                  value={aadhaarNumber}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/\D/g, '').slice(0, 12);
-                    const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-                    setAadhaarNumber(formatted);
-                    clearFieldError('aadhaar_number');
-                  }}
-                  placeholder="e.g. 1234 5678 9012"
-                  error={fieldErrors.aadhaar_number}
-                  required
-                />
-                <div className="flex items-end pb-1">
-                  <div className="w-full p-2.5 rounded-xl bg-cyan-50/70 border border-cyan-200 text-[11px] text-cyan-900">
-                    <strong>KYC Verification:</strong> 12-digit Aadhaar number is mandatory for patient identity verification &amp; duplicate prevention.
-                  </div>
+              {/* Optional Government Identifier Selector & Number */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="text-xs font-bold text-slate-700">
+                  Government Identity Proof <span className="font-normal text-slate-400">(Optional — Aadhaar, PAN, Passport, Driving License, Voter ID, ABHA, etc.)</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Select
+                    id="reg-field-govt_id_type"
+                    label="Government ID Type (Optional)"
+                    value={govtIdType}
+                    onChange={(e) => {
+                      setGovtIdType(e.target.value);
+                      setGovtIdNumber('');
+                      clearFieldError('govt_id_number');
+                    }}
+                    options={GOVT_ID_OPTIONS}
+                  />
+                  <Input
+                    id="reg-field-govt_id_number"
+                    label={
+                      govtIdType === 'AADHAAR'
+                        ? 'Aadhaar Number (12 Digits — Optional)'
+                        : govtIdType === 'PAN'
+                          ? 'PAN Number (Optional)'
+                          : 'Government ID Number (Optional)'
+                    }
+                    value={govtIdNumber}
+                    onChange={(e) => {
+                      if (govtIdType === 'AADHAAR') {
+                        const digits = e.target.value.replace(/\D/g, '').slice(0, 12);
+                        setGovtIdNumber(digits.replace(/(\d{4})(?=\d)/g, '$1 '));
+                      } else {
+                        setGovtIdNumber(e.target.value.toUpperCase());
+                      }
+                      clearFieldError('govt_id_number');
+                    }}
+                    placeholder={
+                      govtIdType === 'AADHAAR'
+                        ? 'e.g. 2345 6789 0123'
+                        : govtIdType === 'PAN'
+                          ? 'e.g. ABCDE1234F'
+                          : 'Enter selected Govt ID number (optional)'
+                    }
+                    error={fieldErrors.govt_id_number}
+                  />
                 </div>
               </div>
 
@@ -1132,12 +1318,12 @@ export const PatientsPage: React.FC = () => {
                     error={fieldErrors.phone_number}
                     required
                   />
-                  {checkingPhone && (
+                  {!selectedExistingPatientId && checkingPhone && (
                     <p className="text-[11px] text-cyan-600 mt-1 flex items-center gap-1 font-medium">
                       <Loader2 className="w-3 h-3 animate-spin" /> Checking for duplicate phone number...
                     </p>
                   )}
-                  {!checkingPhone && !duplicatePhoneMatch && normalizePhoneDigits(phoneNumber).length === 10 && !fieldErrors.phone_number && (
+                  {!selectedExistingPatientId && !checkingPhone && !duplicatePhoneMatch && normalizePhoneDigits(phoneNumber).length === 10 && !fieldErrors.phone_number && (
                     <p className="text-[11px] text-emerald-600 mt-1 flex items-center gap-1 font-medium">
                       <CheckCircle className="w-3 h-3" /> Mobile number is available (no duplicate found)
                     </p>
@@ -1324,9 +1510,13 @@ export const PatientsPage: React.FC = () => {
             {/* Submit Bar */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="text-xs text-slate-500">
-                {duplicatePhoneMatch ? (
+                {!selectedExistingPatientId && duplicatePhoneMatch ? (
                   <span className="text-rose-600 font-bold">
                     Submission blocked: Duplicate phone number detected ({duplicatePhoneMatch.medical_record_number}).
+                  </span>
+                ) : selectedExistingPatientId ? (
+                  <span className="text-cyan-700 font-semibold">
+                    Updating existing patient record ({selectedExistingMrn}) — add extra details and save.
                   </span>
                 ) : (
                   <span>Please review all mandatory (*) fields before submitting patient registration.</span>
@@ -1343,11 +1533,19 @@ export const PatientsPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={regLoading || Boolean(duplicatePhoneMatch)}
+                  disabled={regLoading || (!selectedExistingPatientId && Boolean(duplicatePhoneMatch))}
                   className="px-6 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs sm:text-sm font-bold shadow-sm transition disabled:opacity-50 inline-flex items-center gap-2"
                 >
                   {regLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{regLoading ? 'Registering Patient...' : 'Complete Patient Registration'}</span>
+                  <span>
+                    {regLoading
+                      ? selectedExistingPatientId
+                        ? 'Updating Patient...'
+                        : 'Registering Patient...'
+                      : selectedExistingPatientId
+                        ? 'Save & Update Patient Details'
+                        : 'Complete Patient Registration'}
+                  </span>
                 </button>
               </div>
             </div>

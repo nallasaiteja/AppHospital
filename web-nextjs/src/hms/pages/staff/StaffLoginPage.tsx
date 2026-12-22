@@ -154,7 +154,7 @@ export const StaffLoginPage: React.FC = () => {
           } else if (profile.role === 'NURSE') {
             navigate('/staff/nurse-workspace?tab=patients');
           } else if (profile.role === 'RECEPTIONIST') {
-            navigate('/staff/dashboard');
+            navigate('/staff/patients');
           } else {
             // Fail-closed: unknown/unmapped roles do not receive a default dashboard
             await supabase.auth.signOut();

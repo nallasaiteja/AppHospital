@@ -201,9 +201,8 @@ export const ROLE_MODULE_ACTIONS: Record<UserRole, Partial<Record<RBACModule, RB
     DOCTORS_NURSING: ['view', 'create', 'edit'],
     OT_ICU: ['view', 'create', 'edit'],
   },
-  // G. RECEPTIONIST: Patient registration, restricted patient search, appointment management, doctor availability, OPD/IPD registration & basic billing initiation (5 sections)
+  // G. RECEPTIONIST: Patient registration, appointment management, OPD/IPD registration & front-desk billing
   RECEPTIONIST: {
-    DASHBOARD: ['view'],
     PATIENTS: ['view', 'create', 'edit'],
     OPD: ['view', 'create', 'edit', 'print'],
     IPD: ['view', 'create'],
@@ -479,7 +478,8 @@ export function canAccessRoute(
       role === 'BILLING_EXECUTIVE' ||
       role === 'INVENTORY_MANAGER' ||
       role === 'PROCUREMENT_OFFICER' ||
-      role === 'INVESTMENT_MANAGER'
+      role === 'INVESTMENT_MANAGER' ||
+      role === 'RECEPTIONIST'
     ) return false;
   }
   if (pathname.startsWith('/staff/patients')) {

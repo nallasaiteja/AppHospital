@@ -34,6 +34,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
+import { IPDFinalBillPacketModal } from '../../components/billing/IPDFinalBillPacketModal';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { AlertBanner } from '../../components/common/AlertBanner';
@@ -61,11 +62,9 @@ export const BillingPage: React.FC = () => {
   const searchParams = new URLSearchParams(window.location.search);
   const initialTab = searchParams.get('tab') as TabType | null;
   const defaultTab: TabType =
-    initialTab && ['invoices', 'ipd_billing', 'services', 'tariffs', 'packages', 'deposits', 'receipts', 'discounts', 'credit_notes', 'cashier_shifts', 'gateway', 'dashboard'].includes(initialTab)
+    initialTab && ['invoices', 'ipd_billing', 'deposits', 'receipts', 'cashier_shifts'].includes(initialTab)
       ? initialTab
-      : role === 'CASHIER' || role === 'BILLING_EXECUTIVE'
-      ? 'invoices'
-      : 'dashboard';
+      : 'invoices';
   const [activeTab, setActiveTab] = useState<TabType>(defaultTab);
 
   useEffect(() => {
@@ -87,6 +86,7 @@ export const BillingPage: React.FC = () => {
   const [packageSubs, setPackageSubs] = useState<any[]>([]);
   const [deposits, setDeposits] = useState<any[]>([]);
   const [receipts, setReceipts] = useState<any[]>([]);
+  const [packetInvoiceId, setPacketInvoiceId] = useState<string | null>(null);
   const [discounts, setDiscounts] = useState<any[]>([]);
   const [creditNotes, setCreditNotes] = useState<any[]>([]);
   const [refunds, setRefunds] = useState<any[]>([]);
@@ -198,10 +198,22 @@ export const BillingPage: React.FC = () => {
     opening_cash: '1000.00'
   });
 
+  const INR_DENOMINATIONS = [2000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
+  const emptyDenoms = () =>
+    INR_DENOMINATIONS.reduce((acc, n) => {
+      acc[String(n)] = 0;
+      return acc;
+    }, {} as Record<string, number>);
+
   const [closeShiftForm, setCloseShiftForm] = useState({
     closing_cash_counted: '',
-    reconciliation_notes: ''
+    reconciliation_notes: '',
   });
+  const [cashDenoms, setCashDenoms] = useState<Record<string, number>>(emptyDenoms);
+  const denomTotalCash = INR_DENOMINATIONS.reduce(
+    (sum, n) => sum + n * (Number(cashDenoms[String(n)]) || 0),
+    0
+  );
 
   const [gatewayCheckoutData, setGatewayCheckoutData] = useState<any>(null);
   const [gatewaySubmitting, setGatewaySubmitting] = useState(false);
@@ -460,21 +472,36 @@ export const BillingPage: React.FC = () => {
       {error && <AlertBanner type="error" message={error} onClose={() => setError(null)} onRetry={loadData} />}
       {successMsg && <AlertBanner type="success" message={successMsg} onClose={() => setSuccessMsg(null)} />}
 
-      {/* Navigation Tabs */}
+      {/* Compact Real-World Billing KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Today&apos;s Billed</span>
+          <p className="text-xl font-extrabold text-slate-900 mt-0.5 font-mono">₹{dashboardStats?.today_billed || '0.00'}</p>
+        </div>
+        <div className="bg-white border border-emerald-200 rounded-xl p-3.5 shadow-2xs">
+          <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">Today&apos;s Collections</span>
+          <p className="text-xl font-extrabold text-emerald-700 mt-0.5 font-mono">₹{dashboardStats?.today_collected || '0.00'}</p>
+        </div>
+        <div className="bg-white border border-rose-200 rounded-xl p-3.5 shadow-2xs">
+          <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wider">Pending Receivables</span>
+          <p className="text-xl font-extrabold text-rose-700 mt-0.5 font-mono">₹{dashboardStats?.total_outstanding || '0.00'}</p>
+        </div>
+        <div className="bg-white border border-indigo-200 rounded-xl p-3.5 shadow-2xs">
+          <span className="text-[11px] font-bold text-indigo-700 uppercase tracking-wider">Active Cashier Shifts</span>
+          <p className="text-xl font-extrabold text-indigo-800 mt-0.5 font-mono">
+            {shifts.filter((s) => s.status === 'OPEN').length} Open / {shifts.length} Total
+          </p>
+        </div>
+      </div>
+
+      {/* Streamlined 5-Tab Real-World Hospital Billing Navigation */}
       <div className="flex flex-wrap border-b border-slate-200 gap-1 text-sm font-medium">
         {[
-          { key: 'dashboard', label: t('navigation.dashboard', 'Overview'), icon: TrendingUp },
-          { key: 'invoices', label: t('navigation.billing', 'Bills & Invoices'), icon: FileText },
-          { key: 'ipd_billing', label: t('navigation.admissions', 'IPD Discharge Billing'), icon: Building2 },
-          { key: 'services', label: t('common.category', 'Service Catalogue'), icon: Tag },
-          { key: 'tariffs', label: t('navigation.financialManagement', 'Tariff Plans'), icon: Layers },
-          { key: 'packages', label: t('navigation.coreOperations', 'Care Bundles'), icon: Package },
-          { key: 'deposits', label: t('billing.paidAmount', 'Advance Deposits'), icon: Wallet },
-          { key: 'receipts', label: t('navigation.transactions', 'Official Receipts'), icon: Receipt },
-          { key: 'discounts', label: t('billing.discount', 'Discounts & Approvals'), icon: ShieldCheck },
-          { key: 'credit_notes', label: t('common.notes', 'Credit Notes & Refunds'), icon: ArrowDownLeft },
-          { key: 'cashier_shifts', label: t('roles.cashier', 'Cashier Shifts'), icon: Clock },
-          { key: 'gateway', label: t('billing.settleBill', 'Gateway & Settlements'), icon: CreditCard }
+          { key: 'invoices', label: '1. Bills & Invoices', icon: FileText },
+          { key: 'ipd_billing', label: '2. IPD Discharge Billing', icon: Building2 },
+          { key: 'deposits', label: '3. Advance Deposits', icon: Wallet },
+          { key: 'receipts', label: '4. Official Receipts', icon: Receipt },
+          { key: 'cashier_shifts', label: '5. Cashier Shift & Denominations', icon: Clock },
         ]
           .map(tab => {
           const Icon = tab.icon;
@@ -482,7 +509,7 @@ export const BillingPage: React.FC = () => {
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key as TabType)}
-              className={`flex items-center gap-2 px-3.5 py-2.5 border-b-2 font-semibold transition-colors ${
+              className={`flex items-center gap-2 px-4 py-2.5 border-b-2 font-semibold transition-colors ${
                 activeTab === tab.key
                   ? 'border-cyan-600 text-cyan-800 bg-cyan-50/70 rounded-t-lg'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
@@ -660,9 +687,9 @@ export const BillingPage: React.FC = () => {
                           </>
                         )}
                         <button
-                          onClick={() => window.print()}
+                          onClick={() => setPacketInvoiceId(inv.id)}
                           className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-cyan-400 rounded text-xs"
-                          title="Print / View Invoice"
+                          title="Print / View 4-Page Final Bill Packet"
                         >
                           <Printer className="w-3.5 h-3.5 inline" />
                         </button>
@@ -995,53 +1022,81 @@ export const BillingPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 10: CASHIER SHIFTS */}
+      {/* TAB 5: CASHIER SHIFTS & INR CASH DENOMINATIONS */}
       {activeTab === 'cashier_shifts' && (
         <div className="space-y-4">
-          <div className="flex justify-between items-center">
-            <h3 className="text-base font-semibold text-white">Cashier Shift Management & Cash Reconciliation</h3>
-            <button
-              onClick={() => setIsOpenShiftOpen(true)}
-              className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1"
-            >
-              <Clock className="w-3.5 h-3.5" /> Open Shift
-            </button>
+          <div className="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Cashier Shift Management &amp; Cash Denomination Reconciliation</h3>
+              <p className="text-xs text-slate-500">Open your daily cash counter shift and close with full INR currency note &amp; coin denominations.</p>
+            </div>
+            {!isReadOnlyRole && (
+              <button
+                onClick={() => setIsOpenShiftOpen(true)}
+                className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+              >
+                <Clock className="w-3.5 h-3.5" /> Open New Shift
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {shifts.map(sft => (
-              <div key={sft.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">
+              <div key={sft.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-2.5">
                 <div className="flex justify-between items-start">
-                  <span className="font-mono text-xs text-cyan-400 font-bold">{sft.shift_number}</span>
-                  <Badge variant={sft.status === 'RECONCILED' ? 'success' : sft.status === 'OPEN' ? 'warning' : 'neutral'}>
+                  <span className="font-mono text-xs text-cyan-700 font-bold">{sft.shift_number}</span>
+                  <Badge variant={sft.status === 'RECONCILED' ? 'success' : sft.status === 'OPEN' ? 'warning' : 'danger'}>
                     {sft.status}
                   </Badge>
                 </div>
-                <h4 className="font-semibold text-white">{sft.cashier_name}</h4>
-                <div className="text-xs text-slate-400 space-y-1">
-                  <div>Opening Cash: ₹{sft.opening_cash}</div>
-                  <div>Cash Collected: ₹{sft.total_cash_collected}</div>
-                  <div>UPI Collections: ₹{sft.total_upi_collected}</div>
-                  <div>Card Collections: ₹{sft.total_card_collected}</div>
-                  <div>Expected Cash: ₹{sft.expected_cash}</div>
+                <h4 className="font-bold text-slate-900 text-sm">{sft.cashier_name}</h4>
+                <div className="text-xs text-slate-600 space-y-1">
+                  <div className="flex justify-between"><span>Opening Cash:</span><strong className="font-mono">₹{sft.opening_cash}</strong></div>
+                  <div className="flex justify-between"><span>Cash Collected:</span><strong className="font-mono text-emerald-700">₹{sft.total_cash_collected}</strong></div>
+                  <div className="flex justify-between"><span>UPI Collections:</span><strong className="font-mono">₹{sft.total_upi_collected}</strong></div>
+                  <div className="flex justify-between"><span>Card Collections:</span><strong className="font-mono">₹{sft.total_card_collected}</strong></div>
+                  <div className="flex justify-between"><span>Expected Cash:</span><strong className="font-mono">₹{sft.expected_cash}</strong></div>
                   {sft.status !== 'OPEN' && (
-                    <div className="font-bold text-white">Counted Cash: ₹{sft.closing_cash_counted}</div>
+                    <div className="flex justify-between pt-1 border-t border-slate-100 font-bold text-slate-900">
+                      <span>Counted Cash:</span><span className="font-mono">₹{sft.closing_cash_counted}</span>
+                    </div>
                   )}
                   {sft.status !== 'OPEN' && (
-                    <div className={`font-mono font-bold ${parseFloat(sft.cash_variance || '0') === 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      Variance: ₹{sft.cash_variance}
+                    <div className={`flex justify-between font-mono font-bold ${parseFloat(sft.cash_variance || '0') === 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                      <span>Variance:</span><span>₹{sft.cash_variance}</span>
                     </div>
                   )}
                 </div>
-                {sft.status === 'OPEN' && (
+
+                {/* Display saved INR Cash Denominations on closed shifts */}
+                {sft.cash_denominations && Object.keys(sft.cash_denominations).length > 0 && (
+                  <div className="pt-2 border-t border-slate-100">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                      Recorded INR Denominations
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {INR_DENOMINATIONS.filter((n) => Number(sft.cash_denominations?.[String(n)]) > 0).map((n) => (
+                        <span
+                          key={n}
+                          className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-mono font-bold text-slate-800"
+                        >
+                          ₹{n}×{sft.cash_denominations[String(n)]}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {sft.status === 'OPEN' && !isReadOnlyRole && (
                   <button
                     onClick={() => {
                       setSelectedShift(sft);
-                      setCloseShiftForm({ closing_cash_counted: '', reconciliation_notes: '' });
+                      setCashDenoms(emptyDenoms());
+                      setCloseShiftForm({ closing_cash_counted: '0', reconciliation_notes: '' });
                       setIsCloseShiftOpen(true);
                     }}
-                    className="w-full mt-2 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded text-xs font-semibold transition-colors"
+                    className="w-full mt-2 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-colors"
                   >
-                    Close Shift & Reconcile
+                    Close Shift &amp; Enter Denominations
                   </button>
                 )}
               </div>
@@ -1398,16 +1453,25 @@ export const BillingPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* MODAL: CLOSE SHIFT */}
-      <Modal isOpen={isCloseShiftOpen} onClose={() => setIsCloseShiftOpen(false)} title={`Close Shift ${selectedShift?.shift_number}`}>
+      {/* MODAL: CLOSE SHIFT WITH INR CASH DENOMINATIONS */}
+      <Modal
+        isOpen={isCloseShiftOpen}
+        onClose={() => setIsCloseShiftOpen(false)}
+        title={`Close Shift & Cash Denominations — ${selectedShift?.shift_number || ''}`}
+        size="lg"
+      >
         <form
           onSubmit={async e => {
             e.preventDefault();
             if (!selectedShift) return;
             try {
               setLoading(true);
-              await billingFinanceService.closeCashierShift(selectedShift.id, closeShiftForm);
-              setSuccessMsg('Shift closed and reconciled.');
+              await billingFinanceService.closeCashierShift(selectedShift.id, {
+                closing_cash_counted: denomTotalCash.toFixed(2),
+                cash_denominations: cashDenoms,
+                reconciliation_notes: closeShiftForm.reconciliation_notes,
+              });
+              setSuccessMsg(`Shift closed & reconciled with ₹${denomTotalCash.toLocaleString('en-IN')} physical cash denominations.`);
               setIsCloseShiftOpen(false);
               loadData();
             } catch (err: any) {
@@ -1418,20 +1482,50 @@ export const BillingPage: React.FC = () => {
           }}
           className="space-y-4"
         >
+          <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between text-xs">
+            <span className="text-slate-300 font-semibold">Enter Physical Currency Note / Coin Counts (INR):</span>
+            <span className="font-mono font-extrabold text-emerald-400 text-sm">
+              Total Counted: ₹{denomTotalCash.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            {INR_DENOMINATIONS.map((note) => {
+              const qty = Number(cashDenoms[String(note)]) || 0;
+              const sub = note * qty;
+              return (
+                <div key={note} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono font-extrabold text-cyan-400">₹{note}</span>
+                    <span className="font-mono text-[11px] text-emerald-400">= ₹{sub.toLocaleString('en-IN')}</span>
+                  </div>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={qty === 0 ? '' : qty}
+                    placeholder="0"
+                    onChange={(e) => {
+                      const val = Math.max(0, parseInt(e.target.value || '0', 10) || 0);
+                      setCashDenoms((prev) => ({ ...prev, [String(note)]: val }));
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono text-xs font-bold focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+              );
+            })}
+          </div>
+
           <Input
-            label="Physical Cash Counted (₹)"
-            type="number"
-            value={closeShiftForm.closing_cash_counted}
-            onChange={e => setCloseShiftForm({ ...closeShiftForm, closing_cash_counted: e.target.value })}
-            required
-          />
-          <Input
-            label="Reconciliation Notes (if variance exists)"
+            label="Reconciliation Notes (if cash variance exists)"
             value={closeShiftForm.reconciliation_notes}
             onChange={e => setCloseShiftForm({ ...closeShiftForm, reconciliation_notes: e.target.value })}
+            placeholder="e.g. Cash handed over to head cashier / accounts desk"
           />
-          <button type="submit" disabled={loading} className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-lg font-semibold text-sm">
-            {loading ? 'Reconciling...' : 'Confirm Shift Close & Calculate Variance'}
+          <button type="submit" disabled={loading} className="w-full py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-bold text-sm">
+            {loading
+              ? 'Reconciling Shift...'
+              : `Confirm Shift Close (₹${denomTotalCash.toLocaleString('en-IN', { minimumFractionDigits: 2 })}) & Calculate Variance`}
           </button>
         </form>
       </Modal>
@@ -1788,6 +1882,8 @@ export const BillingPage: React.FC = () => {
           </button>
         </form>
       </Modal>
+      {/* 4-Page Printable IPD Final Bill & Settlement Packet Modal */}
+      <IPDFinalBillPacketModal invoiceId={packetInvoiceId} onClose={() => setPacketInvoiceId(null)} />
     </div>
   );
 };

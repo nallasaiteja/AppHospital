@@ -966,7 +966,7 @@ export const billingFinanceService = {
   // Cashier Shifts
   getCashierShifts: async (params?: any) => (await api.get('/billing-finance/cashier-shifts/', { params })).data,
   openCashierShift: async (payload: { opening_cash: string }) => (await api.post('/billing-finance/cashier-shifts/open-shift/', payload)).data,
-  closeCashierShift: async (id: string, payload: { closing_cash_counted: string; reconciliation_notes?: string }) => (await api.post(`/billing-finance/cashier-shifts/${id}/close-shift/`, payload)).data,
+  closeCashierShift: async (id: string, payload: { closing_cash_counted: string; reconciliation_notes?: string; cash_denominations?: Record<string, number> }) => (await api.post(`/billing-finance/cashier-shifts/${id}/close-shift/`, payload)).data,
 
   // Payment Gateway
   createGatewayOrder: async (payload: { invoice_id?: string; deposit_id?: string; amount?: string; idempotency_key?: string }) => (await api.post('/billing-finance/gateway/create-order/', payload)).data,

@@ -16,9 +16,9 @@ export function normalizeIndianPhone(raw: string): string {
   return digits;
 }
 
-export function isValidPersonName(value: string): boolean {
+export function isValidPersonName(value: string, minLen = 2): boolean {
   const v = (value || '').trim();
-  if (v.length < 2 || v.length > 80) return false;
+  if (v.length < minLen || v.length > 80) return false;
   return /^[A-Za-z]+(?:[ '\-.][A-Za-z]+)*$/.test(v);
 }
 
@@ -73,4 +73,38 @@ export function isMeaningfulText(value: string, minLen = 3): boolean {
   // Must contain at least 2 alphabetic characters (rejects "12345", "....", "---")
   const letters = v.match(/[A-Za-z]/g);
   return Boolean(letters && letters.length >= 2);
+}
+
+export const GOVT_ID_OPTIONS = [
+  { value: '', label: 'Select Government ID (Optional)' },
+  { value: 'AADHAAR', label: 'Aadhaar Card (12 Digits)' },
+  { value: 'PAN', label: 'PAN Card (e.g. ABCDE1234F)' },
+  { value: 'PASSPORT', label: 'Passport' },
+  { value: 'DRIVING_LICENSE', label: 'Driving License' },
+  { value: 'VOTER_ID', label: 'Voter ID (EPIC)' },
+  { value: 'ABHA', label: 'ABHA Health ID' },
+  { value: 'RATION_CARD', label: 'Ration Card' },
+  { value: 'OTHER', label: 'Other Government ID' },
+];
+
+export function validateOptionalGovtId(idType: string, idNumber: string): string | null {
+  const raw = (idNumber || '').trim();
+  if (!raw) return null; // Completely optional when blank
+  const type = (idType || 'AADHAAR').toUpperCase();
+  if (type === 'AADHAAR') {
+    if (!isValidAadhaar(raw)) {
+      return 'Enter a valid 12-digit Aadhaar number (cannot start with 0 or 1 or repeat a single digit).';
+    }
+    return null;
+  }
+  if (type === 'PAN') {
+    if (!/^[A-Z]{5}\d{4}[A-Z]$/i.test(raw.replace(/\s+/g, ''))) {
+      return 'Enter a valid 10-character PAN number (e.g. ABCDE1234F).';
+    }
+    return null;
+  }
+  if (raw.replace(/[\s\-]/g, '').length < 4) {
+    return 'Government ID number must be at least 4 characters.';
+  }
+  return null;
 }

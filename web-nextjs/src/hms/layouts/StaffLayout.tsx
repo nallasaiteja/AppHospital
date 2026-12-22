@@ -195,6 +195,10 @@ export const StaffLayout: React.FC = () => {
       if (location.pathname === '/staff/dashboard' || location.pathname === '/staff' || location.pathname === '/staff/') {
         navigate('/staff/pricing-tariffs', { replace: true });
       }
+    } else if (role === 'RECEPTIONIST') {
+      if (location.pathname === '/staff/dashboard' || location.pathname === '/staff/dashboard/' || location.pathname === '/staff' || location.pathname === '/staff/') {
+        navigate('/staff/patients', { replace: true });
+      }
     } else if (role === 'INVENTORY_MANAGER' || role === 'PROCUREMENT_OFFICER') {
       if (location.pathname === '/staff/dashboard' || location.pathname === '/staff' || location.pathname === '/staff/') {
         navigate('/staff/inventory', { replace: true });
@@ -228,7 +232,7 @@ export const StaffLayout: React.FC = () => {
       title: 'Core Operations',
       translationKey: 'navigation.coreOperations',
       items: [
-        { label: '1. Dashboard', translationKey: 'navigation.dashboard', path: '/staff/dashboard', icon: Activity, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE', 'RECEPTIONIST'] },
+        { label: '1. Dashboard', translationKey: 'navigation.dashboard', path: '/staff/dashboard', icon: Activity, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE'] },
         { label: 'Branch Manager', translationKey: 'navigation.branchManager', path: '/staff/branch-manager', icon: Building2, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN'] },
         { label: '2. Patient Management', translationKey: 'navigation.patients', path: '/staff/patients', icon: Users, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER', 'NURSE', 'RECEPTIONIST'] },
         { label: 'ABHA & ABDM Hub', translationKey: 'navigation.abdm', path: '/staff/abdm', icon: ShieldCheck, roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'RECEPTIONIST'] },
@@ -763,7 +767,9 @@ export const StaffLayout: React.FC = () => {
                                           ? '/staff/pharmacy'
                                           : role === 'INVENTORY_MANAGER' || role === 'PROCUREMENT_OFFICER'
                                             ? '/staff/inventory'
-                                            : '/staff/dashboard'
+                                            : role === 'RECEPTIONIST'
+                                              ? '/staff/patients'
+                                              : '/staff/dashboard'
             }
             onClick={() => setIsMobileDrawerOpen(false)}
             className="flex items-center gap-3 overflow-hidden"
@@ -1326,7 +1332,9 @@ export const StaffLayout: React.FC = () => {
                                           ? '/staff/pharmacy'
                                           : role === 'INVENTORY_MANAGER' || role === 'PROCUREMENT_OFFICER'
                                             ? '/staff/inventory'
-                                            : '/staff/dashboard'
+                                            : role === 'RECEPTIONIST'
+                                              ? '/staff/patients'
+                                              : '/staff/dashboard'
             }
             className="hover:text-cyan-700 transition shrink-0"
           >

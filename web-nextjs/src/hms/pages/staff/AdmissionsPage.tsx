@@ -27,9 +27,20 @@ import {
   ChevronRight,
   UserCheck,
 } from 'lucide-react';
-import { ipdService, authService } from '../../services/api';
+import { ipdService, authService, patientService } from '../../services/api';
 import { parseApiError } from '../../utils/errorHandler';
-import { isValidIndianMobile, isMeaningfulText } from '../../utils/formValidators';
+import { getLocalTodayDateString } from '../../utils/dateUtils';
+import {
+  normalizeIndianPhone,
+  isValidPersonName,
+  isValidPlaceOrRelation,
+  isValidIndianMobile,
+  isValidPinCode,
+  validateDob,
+  isMeaningfulText,
+  GOVT_ID_OPTIONS,
+  validateOptionalGovtId,
+} from '../../utils/formValidators';
 import {
   InpatientAdmission,
   Bed,
@@ -64,6 +75,28 @@ export const AdmissionsPage: React.FC = () => {
     'admit' | 'dashboard' | 'census' | 'admissions' | 'transfers' | 'running_bills' | 'discharge' | 'reports'
   >(!isReadOnlyRole && !isAnalyticsMode ? 'admit' : 'dashboard');
   const [admitPatientSearch, setAdmitPatientSearch] = useState('');
+  // Quick Walk-In Patient Registration is DEFAULT in IPD Admit New Patient
+  const [showIpdQuickReg, setShowIpdQuickReg] = useState(true);
+  const [ipdQuickLoading, setIpdQuickLoading] = useState(false);
+  const [ipdQuickError, setIpdQuickError] = useState<string | null>(null);
+  const [ipdQuickErrors, setIpdQuickErrors] = useState<Record<string, string>>({});
+  const [iqFirstName, setIqFirstName] = useState('');
+  const [iqLastName, setIqLastName] = useState('');
+  const [iqPhone, setIqPhone] = useState('');
+  const [iqDob, setIqDob] = useState('');
+  const [iqGender, setIqGender] = useState<'MALE' | 'FEMALE' | 'OTHER'>('MALE');
+  const [iqBloodGroup, setIqBloodGroup] = useState('O+');
+  const [iqGovtIdType, setIqGovtIdType] = useState('');
+  const [iqGovtIdNumber, setIqGovtIdNumber] = useState('');
+  const [iqAddress, setIqAddress] = useState('');
+  const [iqCity, setIqCity] = useState('');
+  const [iqState, setIqState] = useState('');
+  const [iqPostal, setIqPostal] = useState('');
+  const [iqEmName, setIqEmName] = useState('');
+  const [iqEmRelation, setIqEmRelation] = useState('');
+  const [iqEmPhone, setIqEmPhone] = useState('');
+  const [iqRefDoctor, setIqRefDoctor] = useState('');
+  const [iqRefPhone, setIqRefPhone] = useState('');
 
   useEffect(() => {
     if (!role) return;
@@ -208,29 +241,105 @@ export const AdmissionsPage: React.FC = () => {
     setTimeout(() => setAlertError(null), 6000);
   };
 
-  // Action Handlers
+  // Quick Walk-In Patient Registration inside IPD Admit New Patient
+  const handleIpdQuickRegister = async () => {
+    const errs: Record<string, string> = {};
+    const normPhone = normalizeIndianPhone(iqPhone);
+    const normEmPhone = normalizeIndianPhone(iqEmPhone);
+    const normRefPhone = normalizeIndianPhone(iqRefPhone);
+    const cleanGovtId = iqGovtIdType === 'AADHAAR' ? iqGovtIdNumber.replace(/\D/g, '') : iqGovtIdNumber.trim().toUpperCase();
+
+    if (!isValidPersonName(iqFirstName)) errs.first_name = 'First Name (min 2 letters, no digits)';
+    if (!isValidPersonName(iqLastName)) errs.last_name = 'Last Name (min 2 letters, no digits)';
+    const dobErr = validateDob(iqDob);
+    if (dobErr) errs.date_of_birth = dobErr;
+    if (!iqBloodGroup) errs.blood_group = 'Blood Group';
+    const govtIdErr = validateOptionalGovtId(iqGovtIdType || 'AADHAAR', iqGovtIdNumber);
+    if (govtIdErr) errs.govt_id_number = govtIdErr;
+    if (!isValidIndianMobile(iqPhone)) errs.phone_number = 'Valid 10-digit Mobile (starts with 6–9)';
+    if (!isMeaningfulText(iqAddress, 5)) errs.address = 'Residential Address (min 5 chars)';
+    if (!isValidPlaceOrRelation(iqCity)) errs.city = 'City (letters only)';
+    if (!isValidPlaceOrRelation(iqState)) errs.state = 'State (letters only)';
+    if (!isValidPinCode(iqPostal)) errs.postal_code = 'Valid 6-digit PIN Code';
+    if (!isValidPersonName(iqEmName)) errs.emergency_contact_name = 'Emergency Contact Name (letters only)';
+    if (!isValidPlaceOrRelation(iqEmRelation)) errs.emergency_contact_relation = 'Relationship (letters only)';
+    if (!isValidIndianMobile(iqEmPhone)) errs.emergency_contact_phone = 'Valid 10-digit Emergency Phone (starts with 6–9)';
+    if (iqRefPhone.trim() && !isValidIndianMobile(iqRefPhone)) {
+      errs.referred_by_phone = 'Valid 10-digit Referring Doctor Phone (starts with 6–9)';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setIpdQuickErrors(errs);
+      setIpdQuickError(`Please fill/correct the following required fields: ${Object.values(errs).join(', ')}.`);
+      return;
+    }
+
+    setIpdQuickErrors({});
+    setIpdQuickError(null);
+    setIpdQuickLoading(true);
+    try {
+      const created = await patientService.registerPatient({
+        first_name: iqFirstName.trim(),
+        last_name: iqLastName.trim(),
+        phone_number: normPhone,
+        govt_id_type: cleanGovtId ? (iqGovtIdType || 'AADHAAR') : undefined,
+        govt_id_number: cleanGovtId || undefined,
+        aadhaar_number: cleanGovtId && (iqGovtIdType === 'AADHAAR' || !iqGovtIdType) ? cleanGovtId : undefined,
+        gender: iqGender,
+        blood_group: iqBloodGroup,
+        date_of_birth: iqDob,
+        address: iqAddress.trim(),
+        city: iqCity.trim(),
+        state: iqState.trim(),
+        postal_code: iqPostal.trim(),
+        emergency_contact_name: iqEmName.trim(),
+        emergency_contact_relation: iqEmRelation.trim(),
+        emergency_contact_phone: normEmPhone,
+        primary_branch_id: currentBranch?.id,
+        referred_by_doctor: iqRefDoctor.trim() || undefined,
+        referred_by_phone: normRefPhone || undefined,
+      });
+      setPatients((prev) => [created, ...prev]);
+      setReqPatientId(created.id);
+      if (iqRefDoctor.trim()) setReqReferredByDoctor(iqRefDoctor.trim());
+      if (normRefPhone) setReqReferredByPhone(normRefPhone);
+      setShowIpdQuickReg(false);
+      triggerSuccessAlert(`Patient ${created.user_profile?.first_name || iqFirstName} registered (${created.medical_record_number}) and selected for IPD admission.`);
+      setIqFirstName('');
+      setIqLastName('');
+      setIqPhone('');
+      setIqDob('');
+      setIqGovtIdType('');
+      setIqGovtIdNumber('');
+      setIqAddress('');
+      setIqCity('');
+      setIqState('');
+      setIqPostal('');
+      setIqEmName('');
+      setIqEmRelation('');
+      setIqEmPhone('');
+      setIqRefDoctor('');
+      setIqRefPhone('');
+    } catch (err: any) {
+      const data = err?.response?.data;
+      if (data?.field_errors && typeof data.field_errors === 'object') {
+        setIpdQuickErrors(data.field_errors);
+      }
+      setIpdQuickError(data?.error || parseApiError(err).message);
+    } finally {
+      setIpdQuickLoading(false);
+    }
+  };
+
+  // Action Handlers (Except Quick Registration, NO IPD admission field is mandatory)
   const handleCreateAdmissionRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     setAlertError(null);
 
     const missingFields: string[] = [];
-    if (!reqPatientId) missingFields.push('Patient');
-    if (!reqSource) missingFields.push('Admission Source');
-    if (!reqPriority) missingFields.push('Admission Priority');
-    if (!reqWardType) missingFields.push('Requested Ward Type');
-    if (!reqDoctorId) missingFields.push('Admitting Consultant Doctor');
-    if (!reqDiagnosis.trim() || !isMeaningfulText(reqDiagnosis, 4)) {
-      missingFields.push('Provisional Diagnosis & Clinical Indication (enter meaningful clinical text, min 4 chars)');
-    }
-    const stayDays = parseInt(reqExpectedStayDays, 10);
-    if (!reqExpectedStayDays || Number.isNaN(stayDays) || stayDays < 1 || stayDays > 365) {
-      missingFields.push('Expected Stay (must be 1 to 365 days)');
-    }
+    if (!reqPatientId) missingFields.push('Patient (save Quick Registration or select an existing patient)');
     if (reqDepositAmount !== '' && (Number.isNaN(Number(reqDepositAmount)) || Number(reqDepositAmount) < 0)) {
       missingFields.push('Admission Advance Deposit (cannot be negative)');
-    }
-    if (reqReferredByDoctor.trim() && !isMeaningfulText(reqReferredByDoctor, 2)) {
-      missingFields.push('Referred By Doctor Name (enter a valid name)');
     }
     if (reqReferredByPhone.trim() && !isValidIndianMobile(reqReferredByPhone)) {
       missingFields.push('Referring Doctor Phone (valid 10-digit mobile starting with 6–9)');
@@ -238,7 +347,7 @@ export const AdmissionsPage: React.FC = () => {
 
     if (missingFields.length > 0) {
       setAlertError(
-        `Please fill the following required fields before submitting admission: ${missingFields.join(', ')}.`
+        `Please check the following before submitting admission: ${missingFields.join(', ')}.`
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -246,19 +355,21 @@ export const AdmissionsPage: React.FC = () => {
 
     try {
       const expDate = new Date();
-      expDate.setDate(expDate.getDate() + parseInt(reqExpectedStayDays || '4'));
+      expDate.setDate(expDate.getDate() + Math.max(1, parseInt(reqExpectedStayDays || '4', 10) || 4));
 
       const res = await ipdService.requestAdmission({
+        patient_id: reqPatientId,
         patient: reqPatientId,
-        admitting_doctor: reqDoctorId,
-        admission_source: reqSource,
-        priority: reqPriority,
-        requested_ward_type: reqWardType,
-        initial_diagnosis: reqDiagnosis,
+        admitting_doctor_id: reqDoctorId || undefined,
+        admitting_doctor: reqDoctorId || undefined,
+        admission_source: reqSource || 'OPD',
+        priority: reqPriority || 'ROUTINE',
+        requested_ward_type: reqWardType || 'GENERAL',
+        initial_diagnosis: reqDiagnosis.trim() || 'Initial Clinical Assessment Pending',
         expected_discharge_date: expDate.toISOString().split('T')[0],
         admission_deposit: parseFloat(reqDepositAmount || '0'),
         referred_by_doctor: reqReferredByDoctor.trim() || undefined,
-        referred_by_phone: reqReferredByPhone.trim() || undefined,
+        referred_by_phone: reqReferredByPhone.trim() ? normalizeIndianPhone(reqReferredByPhone) : undefined,
       } as any);
 
       setShowRequestAdmissionModal(false);
@@ -733,79 +844,217 @@ export const AdmissionsPage: React.FC = () => {
       {activeTab === 'admit' && !isReadOnlyRole && (
         <div className="max-w-5xl mx-auto space-y-5 pb-10">
           <form onSubmit={handleCreateAdmissionRequest} noValidate className="space-y-5">
-            {/* Card 1: Patient Selection */}
+            {/* Card 1: Quick Walk-In Patient Registration (DEFAULT) or Select Existing Patient */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
-              <div className="border-b border-slate-100 pb-3">
-                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <UserCheck className="w-4 h-4 text-cyan-600" />
-                  1. Select Patient for Inpatient Admission
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Search by patient name, MRN, or phone number and choose the patient to admit.
-                </p>
+              <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-cyan-600" />
+                    1. Register New Patient or Select Existing Patient
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Quick Registration is open by default — or switch to select an already registered patient.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowIpdQuickReg(!showIpdQuickReg)}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-800 hover:bg-cyan-100 transition inline-flex items-center gap-1.5"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  {showIpdQuickReg ? 'Use Existing Patient List' : '+ Quick Register New Patient'}
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Filter Patient by Name / MRN / Phone
-                  </label>
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={admitPatientSearch}
-                      onChange={(e) => setAdmitPatientSearch(e.target.value)}
-                      placeholder="Type patient name, MRN, or phone..."
-                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-500/15"
-                    />
+              {showIpdQuickReg ? (
+                <div className="p-4 rounded-xl bg-slate-50 border border-cyan-200 space-y-3.5">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="text-xs font-bold text-cyan-900">Quick Walk-In Patient Registration (IPD)</div>
+                    <span className="text-[11px] text-slate-500">Fields marked <span className="text-rose-500 font-bold">*</span> are required for patient registration</span>
+                  </div>
+                  {ipdQuickError && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                      <span>{ipdQuickError}</span>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">First Name <span className="text-rose-500">*</span></label>
+                      <input type="text" placeholder="e.g. Ramesh" value={iqFirstName} onChange={(e) => { setIqFirstName(e.target.value); setIpdQuickErrors((p) => ({ ...p, first_name: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.first_name ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Last Name <span className="text-rose-500">*</span></label>
+                      <input type="text" placeholder="e.g. Patel" value={iqLastName} onChange={(e) => { setIqLastName(e.target.value); setIpdQuickErrors((p) => ({ ...p, last_name: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.last_name ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Mobile Phone (10 Digits) <span className="text-rose-500">*</span></label>
+                      <input type="tel" maxLength={14} placeholder="e.g. 9876543210" value={iqPhone} onChange={(e) => { setIqPhone(e.target.value); setIpdQuickErrors((p) => ({ ...p, phone_number: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.phone_number ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Date of Birth <span className="text-rose-500">*</span></label>
+                      <input type="date" max={getLocalTodayDateString()} value={iqDob} onChange={(e) => { setIqDob(e.target.value); setIpdQuickErrors((p) => ({ ...p, date_of_birth: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.date_of_birth ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Gender <span className="text-rose-500">*</span></label>
+                      <select value={iqGender} onChange={(e) => setIqGender(e.target.value as any)} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900">
+                        <option value="MALE">Male</option>
+                        <option value="FEMALE">Female</option>
+                        <option value="OTHER">Other</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Blood Group <span className="text-rose-500">*</span></label>
+                      <select value={iqBloodGroup} onChange={(e) => setIqBloodGroup(e.target.value)} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900">
+                        {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map((bg) => (
+                          <option key={bg} value={bg}>{bg}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Government ID Type (Optional)</label>
+                      <select value={iqGovtIdType} onChange={(e) => { setIqGovtIdType(e.target.value); setIqGovtIdNumber(''); setIpdQuickErrors((p) => ({ ...p, govt_id_number: '' })); }} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900">
+                        {GOVT_ID_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        {iqGovtIdType === 'AADHAAR' ? 'Aadhaar Number (Optional)' : 'Government ID Number (Optional)'}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder={iqGovtIdType === 'AADHAAR' ? '2345 6789 0123' : iqGovtIdType === 'PAN' ? 'ABCDE1234F' : 'Enter Govt ID number (optional)'}
+                        value={iqGovtIdNumber}
+                        onChange={(e) => {
+                          if (iqGovtIdType === 'AADHAAR') {
+                            const d = e.target.value.replace(/\D/g, '').slice(0, 12);
+                            setIqGovtIdNumber(d.replace(/(\d{4})(?=\d)/g, '$1 '));
+                          } else {
+                            setIqGovtIdNumber(e.target.value.toUpperCase());
+                          }
+                          setIpdQuickErrors((p) => ({ ...p, govt_id_number: '' }));
+                        }}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 font-mono ${ipdQuickErrors.govt_id_number ? 'border-rose-400' : 'border-slate-300'}`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Address <span className="text-rose-500">*</span></label>
+                      <input type="text" placeholder="House / Street" value={iqAddress} onChange={(e) => { setIqAddress(e.target.value); setIpdQuickErrors((p) => ({ ...p, address: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.address ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">City <span className="text-rose-500">*</span></label>
+                      <input type="text" placeholder="e.g. Hyderabad" value={iqCity} onChange={(e) => { setIqCity(e.target.value); setIpdQuickErrors((p) => ({ ...p, city: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.city ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">State <span className="text-rose-500">*</span></label>
+                      <input type="text" placeholder="e.g. Telangana" value={iqState} onChange={(e) => { setIqState(e.target.value); setIpdQuickErrors((p) => ({ ...p, state: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.state ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">PIN Code <span className="text-rose-500">*</span></label>
+                      <input type="text" placeholder="e.g. 500081" value={iqPostal} onChange={(e) => { setIqPostal(e.target.value); setIpdQuickErrors((p) => ({ ...p, postal_code: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.postal_code ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Emergency Contact Name <span className="text-rose-500">*</span></label>
+                      <input type="text" placeholder="e.g. Sunita Patel" value={iqEmName} onChange={(e) => { setIqEmName(e.target.value); setIpdQuickErrors((p) => ({ ...p, emergency_contact_name: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.emergency_contact_name ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Relationship <span className="text-rose-500">*</span></label>
+                      <input type="text" placeholder="e.g. Spouse / Brother" value={iqEmRelation} onChange={(e) => { setIqEmRelation(e.target.value); setIpdQuickErrors((p) => ({ ...p, emergency_contact_relation: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.emergency_contact_relation ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Emergency Phone (10 Digits) <span className="text-rose-500">*</span></label>
+                      <input type="tel" maxLength={14} placeholder="e.g. 9876543219" value={iqEmPhone} onChange={(e) => { setIqEmPhone(e.target.value); setIpdQuickErrors((p) => ({ ...p, emergency_contact_phone: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.emergency_contact_phone ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Referred By Doctor (Optional)</label>
+                      <input type="text" placeholder="e.g. Dr. Srinivas Rao" value={iqRefDoctor} onChange={(e) => setIqRefDoctor(e.target.value)} className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Referring Doctor Phone (Optional)</label>
+                      <input type="tel" maxLength={14} placeholder="10-digit phone" value={iqRefPhone} onChange={(e) => { setIqRefPhone(e.target.value); setIpdQuickErrors((p) => ({ ...p, referred_by_phone: '' })); }} className={`w-full px-3 py-2 bg-white border rounded-xl text-xs text-slate-900 ${ipdQuickErrors.referred_by_phone ? 'border-rose-400' : 'border-slate-300'}`} />
+                    </div>
+                    <button type="button" disabled={ipdQuickLoading} onClick={handleIpdQuickRegister} className="px-4 py-2 rounded-xl bg-cyan-600 text-white font-bold text-xs hover:bg-cyan-700 transition disabled:opacity-50">
+                      {ipdQuickLoading ? 'Validating & Saving...' : 'Save & Select Patient'}
+                    </button>
                   </div>
                 </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Filter Patient by Name / MRN / Phone
+                    </label>
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={admitPatientSearch}
+                        onChange={(e) => setAdmitPatientSearch(e.target.value)}
+                        placeholder="Type patient name, MRN, or phone..."
+                        className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-500/15"
+                      />
+                    </div>
+                  </div>
 
-                <Select
-                  label="Patient"
-                  placeholder="Select Registered Patient..."
-                  value={reqPatientId}
-                  onChange={(e) => {
-                    const pid = e.target.value;
-                    setReqPatientId(pid);
-                    const found = patients.find((p) => p.id === pid);
-                    if (found) {
-                      setReqReferredByDoctor(found.referred_by_doctor || '');
-                      setReqReferredByPhone(found.referred_by_phone || '');
-                    }
-                  }}
-                  options={patients
-                    .filter((p) => {
-                      const q = admitPatientSearch.trim().toLowerCase();
-                      if (!q) return true;
-                      const full = `${p.user_profile?.first_name || ''} ${p.user_profile?.last_name || ''} ${p.medical_record_number || ''} ${p.user_profile?.phone_number || ''}`.toLowerCase();
-                      return full.includes(q);
-                    })
-                    .map((p) => ({
-                      value: p.id,
-                      label: `${p.user_profile?.first_name || ''} ${p.user_profile?.last_name || ''} (${p.medical_record_number}) — ${p.user_profile?.phone_number || ''}`,
-                    }))}
-                  required
-                />
-              </div>
+                  <Select
+                    label="Select Existing Patient"
+                    placeholder="Select Registered Patient..."
+                    value={reqPatientId}
+                    onChange={(e) => {
+                      const pid = e.target.value;
+                      setReqPatientId(pid);
+                      const found = patients.find((p) => p.id === pid);
+                      if (found) {
+                        setReqReferredByDoctor(found.referred_by_doctor || '');
+                        setReqReferredByPhone(found.referred_by_phone || '');
+                      }
+                    }}
+                    options={patients
+                      .filter((p) => {
+                        const q = admitPatientSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        const full = `${p.user_profile?.first_name || ''} ${p.user_profile?.last_name || ''} ${p.medical_record_number || ''} ${p.user_profile?.phone_number || ''}`.toLowerCase();
+                        return full.includes(q);
+                      })
+                      .map((p) => ({
+                        value: p.id,
+                        label: `${p.user_profile?.first_name || ''} ${p.user_profile?.last_name || ''} (${p.medical_record_number}) — ${p.user_profile?.phone_number || ''}`,
+                      }))}
+                  />
+                </div>
+              )}
             </div>
 
-            {/* Card 2: Admission Source, Priority, Ward & Admitting Doctor */}
+            {/* Card 2: Admission Source, Priority, Ward & Admitting Doctor (All Optional) */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
               <div className="border-b border-slate-100 pb-3">
                 <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-cyan-600" />
-                  2. Admission Classification, Ward &amp; Consultant Doctor
+                  2. Admission Classification, Ward &amp; Consultant Doctor <span className="text-xs font-normal text-slate-400">(All Optional)</span>
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Specify admission source, clinical priority, requested ward type, and admitting doctor.
-                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Select
-                  label="Admission Source"
+                  label="Admission Source (Optional)"
                   value={reqSource}
                   onChange={(e) => setReqSource(e.target.value as any)}
                   options={[
@@ -814,11 +1063,10 @@ export const AdmissionsPage: React.FC = () => {
                     { value: 'DIRECT', label: 'Direct Planned Admission' },
                     { value: 'TRANSFER', label: 'Hospital Transfer' },
                   ]}
-                  required
                 />
 
                 <Select
-                  label="Admission Priority"
+                  label="Admission Priority (Optional)"
                   value={reqPriority}
                   onChange={(e) => setReqPriority(e.target.value as any)}
                   options={[
@@ -826,11 +1074,10 @@ export const AdmissionsPage: React.FC = () => {
                     { value: 'URGENT', label: 'Urgent (Within 4 hrs)' },
                     { value: 'STAT_EMERGENCY', label: '🚨 STAT Emergency' },
                   ]}
-                  required
                 />
 
                 <Select
-                  label="Requested Ward Type"
+                  label="Requested Ward Type (Optional)"
                   value={reqWardType}
                   onChange={(e) => setReqWardType(e.target.value)}
                   options={[
@@ -840,13 +1087,12 @@ export const AdmissionsPage: React.FC = () => {
                     { value: 'ICU', label: 'Intensive Care Unit (ICU)' },
                     { value: 'CCU', label: 'Coronary Care Unit (CCU)' },
                   ]}
-                  required
                 />
               </div>
 
               <Select
-                label="Admitting Consultant Doctor"
-                placeholder="Select Admitting Doctor..."
+                label="Admitting Consultant Doctor (Optional)"
+                placeholder="Auto-assign or select doctor..."
                 value={reqDoctorId}
                 onChange={(e) => setReqDoctorId(e.target.value)}
                 options={doctors.map((d) => {
@@ -858,39 +1104,36 @@ export const AdmissionsPage: React.FC = () => {
                     label: `Dr. ${cleanName} (${specialty})`,
                   };
                 })}
-                required
               />
             </div>
 
-            {/* Card 3: Clinical Indication, Stay & Advance Deposit */}
+            {/* Card 3: Clinical Indication, Stay & Advance Deposit (All Optional) */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
               <div className="border-b border-slate-100 pb-3">
                 <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                   <Stethoscope className="w-4 h-4 text-cyan-600" />
-                  3. Clinical Indication, Expected Stay &amp; Advance Deposit
+                  3. Clinical Indication, Expected Stay &amp; Advance Deposit <span className="text-xs font-normal text-slate-400">(All Optional)</span>
                 </h2>
               </div>
 
               <Input
-                label="Provisional Diagnosis & Clinical Indication"
+                label="Provisional Diagnosis & Clinical Indication (Optional)"
                 value={reqDiagnosis}
                 onChange={(e) => setReqDiagnosis(e.target.value)}
                 placeholder="e.g. Acute exacerbation of COPD with respiratory distress"
-                required
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input
-                  label="Expected Stay (Days)"
+                  label="Expected Stay (Days — Optional)"
                   type="number"
                   value={reqExpectedStayDays}
                   onChange={(e) => setReqExpectedStayDays(e.target.value)}
                   min="1"
-                  max="60"
-                  required
+                  max="365"
                 />
                 <Input
-                  label="Admission Advance Deposit (₹)"
+                  label="Admission Advance Deposit (₹ — Optional)"
                   type="number"
                   value={reqDepositAmount}
                   onChange={(e) => setReqDepositAmount(e.target.value)}
