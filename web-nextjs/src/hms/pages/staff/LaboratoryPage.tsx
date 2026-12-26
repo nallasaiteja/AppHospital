@@ -1709,17 +1709,9 @@ export const LaboratoryPage: React.FC = () => {
               />
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={enforceSeparation}
-                onChange={(e) => setEnforceSeparation(e.target.checked)}
-                className="rounded border-slate-700 text-teal-600 focus:ring-teal-500"
-              />
-              <span>
-                Enforce Separation of Duties (Prevent user from approving results entered by themselves)
-              </span>
-            </label>
+            <div className="p-2.5 bg-teal-950/30 border border-teal-800/40 rounded-lg text-[11px] text-teal-200">
+              Separation of Duties Enforced (NABH AAC.3g): Only an authorized Pathologist/Physician who did not enter the results can approve and release reports.
+            </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <button
@@ -2194,7 +2186,7 @@ export const LaboratoryPage: React.FC = () => {
                     SHA-256 Signature Hash: <span className="text-teal-400">{reportDetail.report?.digital_signature_hash}</span>
                   </div>
                   <div className="text-right">
-                    Verified by: Dr. {reportDetail.report?.approved_by?.user_profile?.last_name || 'Senior Pathologist'}
+                    Verified by: {reportDetail.report?.approved_by_name || reportDetail.report?.approved_by?.user_profile?.full_name || 'Pending Pathologist Sign-off'}
                   </div>
                 </div>
               </div>

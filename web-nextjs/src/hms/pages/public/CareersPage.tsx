@@ -133,7 +133,7 @@ export const CareersPage: React.FC = () => {
         <div className="max-w-4xl mx-auto text-center space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-xs font-semibold">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>NABH Accredited Clinical Excellence</span>
+            <span>Multi-Specialty Clinical Excellence</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
             Build Your Clinical Career With Us

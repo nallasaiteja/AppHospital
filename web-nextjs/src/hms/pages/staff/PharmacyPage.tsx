@@ -27,6 +27,7 @@ import { Modal } from '../../components/common/Modal';
 import { Select } from '../../components/common/Select';
 import { Input } from '../../components/common/Input';
 import { AlertBanner } from '../../components/common/AlertBanner';
+import { PharmacyNABHSafetyPanel } from '../../components/pharmacy/PharmacyNABHSafetyPanel';
 import { useBranch } from '../../context/BranchContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTranslation } from 'react-i18next';
@@ -99,7 +100,7 @@ export const PharmacyPage: React.FC = () => {
   const { currentBranch } = useBranch();
   const { role } = useAuth();
   const isReadOnlyRole = ['BRANCH_MANAGER', 'HOSPITAL_ADMIN', 'AUDITOR'].includes(role || '');
-  const [activeTab, setActiveTab] = useState<'prescriptions' | 'ipd_issue' | 'formulary' | 'returns' | 'alerts'>('prescriptions');
+  const [activeTab, setActiveTab] = useState<'prescriptions' | 'ipd_issue' | 'formulary' | 'returns' | 'alerts' | 'nabh_safety'>('prescriptions');
   const [medicines, setMedicines] = useState<MedicineRecord[]>([]);
   const [prescriptions, setPrescriptions] = useState<PrescriptionRecord[]>([]);
   const [returnsList, setReturnsList] = useState<ReturnRecord[]>([]);
@@ -726,9 +727,23 @@ export const PharmacyPage: React.FC = () => {
           <ShieldAlert className="w-4 h-4 text-rose-600" />
           Stock & Expiry Alerts ({(alertsData?.low_stock_items?.length || 0) + (alertsData?.expiring_batches?.length || 0)})
         </button>
+        <button
+          onClick={() => setActiveTab('nabh_safety')}
+          className={`px-4 py-2.5 text-xs font-semibold transition flex items-center gap-2 rounded-xl ${
+            activeTab === 'nabh_safety'
+              ? 'bg-amber-50 text-amber-800 border border-amber-200 shadow-sm'
+              : 'text-slate-600 hover:text-amber-700 hover:bg-amber-50'
+          }`}
+        >
+          <ShieldAlert className="w-4 h-4 text-amber-600" />
+          LASA, Crash Carts & ADR
+        </button>
       </div>
 
       {/* Tab Panels */}
+      {activeTab === 'nabh_safety' && (
+        <PharmacyNABHSafetyPanel medicines={medicines} onRefreshMedicines={fetchData} />
+      )}
       {activeTab === 'prescriptions' && (
         <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-4">
           <DataTable

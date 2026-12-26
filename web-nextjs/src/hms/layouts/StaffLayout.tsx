@@ -49,6 +49,7 @@ import {
   HeartPulse,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { AutoScreenLockAndHelp } from '../components/common/AutoScreenLockAndHelp';
 import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
 import { Badge } from '../components/common/Badge';
@@ -1252,6 +1253,14 @@ export const StaffLayout: React.FC = () => {
                 </div>
               )}
             </div>
+
+            {/* Help Center & Auto Screen Lock (NABH DOM.1b & DOM.4b) */}
+            <AutoScreenLockAndHelp
+              userEmail={userProfile?.email || ''}
+              userName={`${userProfile?.first_name || ''} ${userProfile?.last_name || ''}`.trim() || 'Staff User'}
+              userRole={role || 'STAFF'}
+              onSignOut={handleSignOut}
+            />
 
             {/* Profile Dropdown */}
             <div className="relative">

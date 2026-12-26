@@ -455,6 +455,7 @@ export function canAccessRoute(
   if (role === 'DOCTOR' || role === 'MEDICAL_DIRECTOR') {
     return (
       pathname.startsWith('/staff/doctor-workspace') ||
+      pathname.startsWith('/staff/patients') ||
       pathname.startsWith('/staff/voice-translation') ||
       pathname.startsWith('/staff/lounge-tv')
     );

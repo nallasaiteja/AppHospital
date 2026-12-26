@@ -87,7 +87,7 @@ export const LandingPage: React.FC = () => {
                   AURA
                 </span>
                 <span className="hidden sm:inline-block text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
-                  {t('landing.nabhJci', 'NABH • JCI Accredited')}
+                  {t('landing.nabhJci', 'Multi-Specialty Clinical Care')}
                 </span>
               </div>
               <p className="text-[10px] sm:text-xs text-slate-500 font-medium truncate max-w-[170px] sm:max-w-none">

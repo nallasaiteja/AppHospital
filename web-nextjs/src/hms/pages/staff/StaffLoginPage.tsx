@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShieldAlert, Lock, Mail, ArrowLeft, AlertCircle, Loader2, Hospital, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../services/supabase';
-import { authService, rbacService } from '../../services/api';
+import api, { authService, rbacService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../../components/common/Modal';
 import { parseApiError } from '../../utils/errorHandler';
@@ -63,18 +63,56 @@ export const StaffLoginPage: React.FC = () => {
     setLoading(true);
 
     try {
+      const normalizedEmail = email.trim().toLowerCase();
+
+      // NABH DOM.4c: Check if account is locked out before attempting password verification
+      try {
+        await api.post('/core/auth-lockout/', { email: normalizedEmail, action: 'CHECK' });
+      } catch (lockErr: any) {
+        if (lockErr?.response?.status === 423) {
+          setErrorMessage(
+            lockErr.response?.data?.error ||
+              'Account is temporarily locked due to multiple failed login attempts. Please try again later.'
+          );
+          setLoading(false);
+          return;
+        }
+      }
+
       const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: normalizedEmail,
         password,
       });
 
       if (error) {
-        setErrorMessage(parseApiError(error).message);
+        try {
+          const failRes = await api.post('/core/auth-lockout/', {
+            email: normalizedEmail,
+            action: 'RECORD_FAILURE',
+          });
+          const rem = failRes?.data?.attempts_remaining;
+          if (typeof rem === 'number' && rem > 0) {
+            setErrorMessage(`${parseApiError(error).message} (${rem} attempt${rem === 1 ? '' : 's'} remaining before temporary lockout)`);
+          } else {
+            setErrorMessage(parseApiError(error).message);
+          }
+        } catch (lockErr: any) {
+          if (lockErr?.response?.status === 423) {
+            setErrorMessage(
+              lockErr.response?.data?.error ||
+                'Account locked due to too many failed login attempts.'
+            );
+          } else {
+            setErrorMessage(parseApiError(error).message);
+          }
+        }
         setLoading(false);
         return;
       }
 
       if (data.session) {
+        // Reset failed login counter on successful authentication
+        api.post('/core/auth-lockout/', { email: normalizedEmail, action: 'RESET' }).catch(() => {});
         // Clear any previous user's active hospital selection before resolving this staff member's hospital(s)
         localStorage.removeItem('hms_active_hospital_id');
 

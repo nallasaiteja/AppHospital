@@ -758,7 +758,7 @@ export const RadiologyPage: React.FC = () => {
               <div className="border-b border-slate-200 pb-3 flex justify-between items-start">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">DEPARTMENT OF RADIODIAGNOSIS & IMAGING</h2>
-                  <p className="text-teal-700 font-bold text-[10px] uppercase mt-0.5">NABH & AERB Certified Diagnostic Facility</p>
+                  <p className="text-teal-700 font-bold text-[10px] uppercase mt-0.5">Diagnostic Radiology &amp; Imaging Services</p>
                 </div>
                 <div className="text-right">
                   <span className="font-mono font-bold text-cyan-800">{selectedOrder.order_number}</span>
@@ -815,7 +815,13 @@ export const RadiologyPage: React.FC = () => {
 
               <div className="border-t border-slate-200 pt-3 flex justify-between items-center text-[10px] text-slate-500 font-mono">
                 <div>PACS Reference: {selectedOrder.pacs_study_uid || '1.2.840.10008.5.1.4.1.1.20261022'}</div>
-                <div>Verified by: Dr. {selectedOrder.radiologist?.user_profile?.last_name || 'Senior Consultant Radiologist'}</div>
+                <div>
+                  Verified by:{' '}
+                  {(selectedOrder as any).approved_by_name ||
+                    selectedOrder.radiologist_name ||
+                    selectedOrder.radiologist?.user_profile?.full_name ||
+                    'Pending Radiologist Sign-off'}
+                </div>
               </div>
             </div>
 

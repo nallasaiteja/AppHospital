@@ -40,7 +40,7 @@ export const downloadOrPrintReport = (data: DiagnosticReportPrintData) => {
   const hospitalName = data.hospital?.name || 'AURA MULTI-SPECIALTY HOSPITAL';
   const hospitalBranch = data.hospital?.branch || 'Main Tertiary Healthcare Campus';
   const hospitalAddress = data.hospital?.address || 'Healthcare City, Cyberabad, Hyderabad - 500081';
-  const accreditation = data.hospital?.accreditation || 'NABL ISO 15189:2022 ACCREDITED CLINICAL LABORATORY • NABH CERTIFIED';
+  const accreditation = data.hospital?.accreditation || 'CLINICAL DIAGNOSTIC LABORATORY';
   
   const patientName = data.patient?.name || 'Authorized Patient';
   const mrn = data.patient?.mrn || data.patient?.uhid || 'MRN-PENDING';
@@ -50,7 +50,10 @@ export const downloadOrPrintReport = (data: DiagnosticReportPrintData) => {
   const orderNumber = data.lab_order?.order_number || 'N/A';
   const releaseDate = data.report?.released_at ? new Date(data.report.released_at).toLocaleString() : new Date().toLocaleString();
   const prescribingDoc = data.lab_order?.doctor?.user_profile?.full_name || data.lab_order?.doctor?.user_profile?.last_name || 'Consultant Physician';
-  const approvingDoc = data.report?.approved_by?.user_profile?.full_name || 'Dr. Rajesh Kumar (Senior Consultant Pathologist, MD)';
+  const approvingDoc =
+    (data.report as any)?.approved_by_name ||
+    data.report?.approved_by?.user_profile?.full_name ||
+    'Pending Authorized Sign-off';
   const digitalHash = data.report?.digital_signature_hash || 'SHA256-DIGITALLY-SIGNED-VERIFIED';
   const summaryFindings = data.report?.summary_findings || 'All quantitative parameters verified and approved against reference standards.';
   

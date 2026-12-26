@@ -1917,24 +1917,24 @@ export const AdmissionsPage: React.FC = () => {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-950 p-3 rounded-xl border border-slate-800">
                 <div>
                   <div className="text-[11px] text-slate-500">Stay Duration</div>
-                  <div className="font-bold text-white text-sm">{activeRunningBill.days_stayed} Days</div>
+                  <div className="font-bold text-white text-sm">{activeRunningBill.days_stayed ?? (activeRunningBill as any).running_days ?? 1} Days</div>
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-500">Bed Charges</div>
                   <div className="font-bold text-cyan-400 text-sm">
-                    ₹{activeRunningBill.calculated_bed_charge.toLocaleString()}
+                    ₹{Number(activeRunningBill.calculated_bed_charge ?? (activeRunningBill as any).estimated_bed_charges ?? 0).toLocaleString()}
                   </div>
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-500">Advance Deposits</div>
                   <div className="font-bold text-emerald-400 text-sm">
-                    ₹{activeRunningBill.advance_deposit.toLocaleString()}
+                    ₹{Number(activeRunningBill.advance_deposit ?? (activeRunningBill as any).admission_deposit_paid ?? 0).toLocaleString()}
                   </div>
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-500">Estimated Balance</div>
                   <div className="font-bold text-rose-400 text-sm">
-                    ₹{activeRunningBill.estimated_balance_due.toLocaleString()}
+                    ₹{Number(activeRunningBill.estimated_balance_due ?? (activeRunningBill as any).net_balance_due ?? 0).toLocaleString()}
                   </div>
                 </div>
               </div>
@@ -1942,19 +1942,19 @@ export const AdmissionsPage: React.FC = () => {
               {/* Itemized Posted Charges */}
               <div>
                 <h4 className="font-semibold text-white text-xs mb-2">Itemized Charges on File</h4>
-                {activeRunningBill.posted_charges.length === 0 ? (
+                {(activeRunningBill.posted_charges ?? []).length === 0 ? (
                   <div className="text-xs text-slate-500 bg-slate-950 p-3 rounded-xl border border-slate-800">
                     No individual auxiliary charges posted yet. Bed charges accumulate dynamically per day.
                   </div>
                 ) : (
                   <div className="max-h-48 overflow-y-auto border border-slate-800 rounded-xl divide-y divide-slate-800">
-                    {activeRunningBill.posted_charges.map((ch) => (
+                    {(activeRunningBill.posted_charges ?? []).map((ch) => (
                       <div key={ch.id} className="p-2.5 flex items-center justify-between text-xs bg-slate-950">
                         <div>
                           <div className="font-semibold text-white">{ch.item_name}</div>
                           <div className="text-[10px] text-slate-500">{ch.category} • Qty {ch.quantity}</div>
                         </div>
-                        <div className="font-mono font-bold text-cyan-400">₹{parseFloat(ch.total_amount).toLocaleString()}</div>
+                        <div className="font-mono font-bold text-cyan-400">₹{parseFloat(ch.total_amount || '0').toLocaleString()}</div>
                       </div>
                     ))}
                   </div>
