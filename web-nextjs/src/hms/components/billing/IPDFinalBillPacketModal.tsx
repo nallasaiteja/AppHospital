@@ -319,10 +319,26 @@ export const IPDFinalBillPacketModal: React.FC<IPDFinalBillPacketModalProps> = (
                       )}
                       <tr className="total-row border-y-2 border-slate-900 font-extrabold text-sm">
                         <td colSpan={2} className="py-2.5 px-2 text-right">
-                          Total Amt:
+                          Total Bill Amt:
                         </td>
                         <td className="num py-2.5 px-2 text-right font-mono">
                           ₹ {fmtINR(packet.invoice.total_amount)}
+                        </td>
+                      </tr>
+                      <tr className="border-b border-slate-200 text-xs">
+                        <td colSpan={2} className="py-1.5 px-2 text-right font-semibold text-emerald-700">
+                          Amount Paid:
+                        </td>
+                        <td className="num py-1.5 px-2 text-right font-mono font-bold text-emerald-700">
+                          ₹ {fmtINR(packet.invoice.paid_amount)}
+                        </td>
+                      </tr>
+                      <tr className={Number(packet.invoice.balance_amount) > 0 ? 'bg-rose-50 border-b-2 border-rose-300 text-xs' : 'bg-emerald-50 border-b border-emerald-200 text-xs'}>
+                        <td colSpan={2} className={`py-2 px-2 text-right font-extrabold ${Number(packet.invoice.balance_amount) > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                          {Number(packet.invoice.balance_amount) > 0 ? 'PENDING BALANCE DUE (THIS BILL):' : 'PAYMENT STATUS:'}
+                        </td>
+                        <td className={`num py-2 px-2 text-right font-mono font-extrabold ${Number(packet.invoice.balance_amount) > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                          {Number(packet.invoice.balance_amount) > 0 ? `₹ ${fmtINR(packet.invoice.balance_amount)}` : 'PAID IN FULL'}
                         </td>
                       </tr>
                     </tbody>
@@ -331,6 +347,47 @@ export const IPDFinalBillPacketModal: React.FC<IPDFinalBillPacketModalProps> = (
                   <div className="words text-[11px] font-bold uppercase mt-2">
                     ({packet.invoice.total_in_words})
                   </div>
+
+                  {/* Other Pending Bills (Previous Dues) for the same patient */}
+                  {Array.isArray(packet.previous_pending_bills) && packet.previous_pending_bills.length > 0 && (
+                    <div className="mt-4 border border-amber-300 bg-amber-50/70 rounded-lg p-3">
+                      <div className="text-[11px] font-extrabold uppercase tracking-wide text-amber-900 mb-1.5">
+                        Previous / Other Pending Bills for {packet.patient.full_name}
+                      </div>
+                      <table className="w-full text-[11px] border-collapse">
+                        <thead>
+                          <tr className="border-b border-amber-300 text-amber-900">
+                            <th className="py-1 px-1.5 text-left">Invoice No.</th>
+                            <th className="py-1 px-1.5 text-left">Date</th>
+                            <th className="py-1 px-1.5 text-left">Type</th>
+                            <th className="py-1 px-1.5 text-right">Total (₹)</th>
+                            <th className="py-1 px-1.5 text-right">Paid (₹)</th>
+                            <th className="py-1 px-1.5 text-right">Pending (₹)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {packet.previous_pending_bills.map((pb: any) => (
+                            <tr key={pb.id} className="border-b border-amber-200/70">
+                              <td className="py-1 px-1.5 font-mono font-semibold">{pb.invoice_number}</td>
+                              <td className="py-1 px-1.5">{pb.invoice_date}</td>
+                              <td className="py-1 px-1.5">{pb.encounter_type}</td>
+                              <td className="py-1 px-1.5 text-right font-mono">{fmtINR(pb.total_amount)}</td>
+                              <td className="py-1 px-1.5 text-right font-mono">{fmtINR(pb.paid_amount)}</td>
+                              <td className="py-1 px-1.5 text-right font-mono font-bold text-rose-700">{fmtINR(pb.balance_amount)}</td>
+                            </tr>
+                          ))}
+                          <tr className="font-extrabold text-xs text-rose-800 border-t-2 border-amber-400">
+                            <td colSpan={5} className="py-1.5 px-1.5 text-right">
+                              TOTAL COMBINED PENDING PAYABLE (THIS BILL + PREVIOUS DUES):
+                            </td>
+                            <td className="py-1.5 px-1.5 text-right font-mono">
+                              ₹ {fmtINR(packet.grand_total_payable)}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
 
                   {claimNote && <div className="claim-note text-xs font-bold text-indigo-900 mt-2">{claimNote}</div>}
 
@@ -528,37 +585,64 @@ export const IPDFinalBillPacketModal: React.FC<IPDFinalBillPacketModalProps> = (
                     </div>
 
                     <div className="doc-title text-center text-xs font-extrabold tracking-widest uppercase underline">
-                      OFFICIAL PAYMENT RECEIPT
+                      {packet.receipt.is_unpaid ? 'PAYMENT STATUS — PENDING (NOT PAID)' : 'OFFICIAL PAYMENT RECEIPT'}
                     </div>
 
-                    <div className="space-y-3 text-xs sm:text-sm leading-relaxed">
-                      <p>
-                        Received with thanks from{' '}
-                        <span className="receipt-line border-b border-dotted border-slate-700 font-bold px-2">
-                          {packet.receipt.received_from} (MRN: {packet.patient.mrn})
-                        </span>
-                      </p>
-                      <p>
-                        a sum of Rupees{' '}
-                        <span className="receipt-line border-b border-dotted border-slate-700 font-bold px-2">
-                          {packet.receipt.amount_in_words}
-                        </span>
-                      </p>
-                      <p>
-                        Towards{' '}
-                        <span className="receipt-line border-b border-dotted border-slate-700 font-bold px-2">
-                          {packet.receipt.towards}
-                        </span>{' '}
-                        via <strong>{packet.receipt.payment_method}</strong>.
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between flex-wrap gap-4 pt-2">
-                      <div className="rs-box border-2 border-slate-900 px-4 py-2 font-mono font-extrabold text-lg">
-                        Rs. {fmtINR(packet.receipt.amount_paid)} /-
+                    {packet.receipt.is_unpaid ? (
+                      <div className="p-4 border-2 border-rose-400 bg-rose-50 rounded-lg text-center space-y-2">
+                        <div className="text-sm font-extrabold text-rose-700 uppercase">
+                          Payment Not Yet Received
+                        </div>
+                        <p className="text-xs text-slate-700">
+                          No payment has been collected against Invoice{' '}
+                          <strong className="font-mono">{packet.invoice.invoice_number}</strong> yet.
+                        </p>
+                        <div className="inline-block border-2 border-rose-700 px-4 py-1.5 font-mono font-extrabold text-base text-rose-700 bg-white">
+                          Pending Due: ₹ {fmtINR(packet.invoice.balance_amount)} /-
+                        </div>
+                        {Number(packet.previous_pending_total || 0) > 0 && (
+                          <div className="text-xs font-bold text-amber-800">
+                            Total Combined Pending (incl. Previous Dues): ₹ {fmtINR(packet.grand_total_payable)} /-
+                          </div>
+                        )}
                       </div>
-                      {claimNote && <div className="claim-note text-xs font-bold text-indigo-900">{claimNote}</div>}
-                    </div>
+                    ) : (
+                      <>
+                        <div className="space-y-3 text-xs sm:text-sm leading-relaxed">
+                          <p>
+                            Received with thanks from{' '}
+                            <span className="receipt-line border-b border-dotted border-slate-700 font-bold px-2">
+                              {packet.receipt.received_from} (MRN: {packet.patient.mrn})
+                            </span>
+                          </p>
+                          <p>
+                            a sum of Rupees{' '}
+                            <span className="receipt-line border-b border-dotted border-slate-700 font-bold px-2">
+                              {packet.receipt.amount_in_words}
+                            </span>
+                          </p>
+                          <p>
+                            Towards{' '}
+                            <span className="receipt-line border-b border-dotted border-slate-700 font-bold px-2">
+                              {packet.receipt.towards}
+                            </span>{' '}
+                            via <strong>{packet.receipt.payment_method}</strong>.
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-between flex-wrap gap-4 pt-2">
+                          <div className="rs-box border-2 border-slate-900 px-4 py-2 font-mono font-extrabold text-lg">
+                            Rs. {fmtINR(packet.receipt.amount_paid)} /-
+                          </div>
+                          {Number(packet.invoice.balance_amount) > 0 && (
+                            <div className="border border-rose-400 bg-rose-50 px-3 py-1.5 rounded text-xs font-extrabold text-rose-700">
+                              Remaining Pending Balance: ₹ {fmtINR(packet.invoice.balance_amount)} /-
+                            </div>
+                          )}
+                          {claimNote && <div className="claim-note text-xs font-bold text-indigo-900">{claimNote}</div>}
+                        </div>
+                      </>
+                    )}
 
                     <div className="footer-sign flex items-end justify-between pt-8 border-t border-slate-200 text-[11px]">
                       <div className="max-w-xs">

@@ -50,6 +50,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AutoScreenLockAndHelp } from '../components/common/AutoScreenLockAndHelp';
+import { QuickCalculatorWidget } from '../components/common/QuickCalculatorWidget';
 import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
 import { Badge } from '../components/common/Badge';
@@ -200,13 +201,17 @@ export const StaffLayout: React.FC = () => {
       if (location.pathname === '/staff/dashboard' || location.pathname === '/staff/dashboard/' || location.pathname === '/staff' || location.pathname === '/staff/') {
         navigate('/staff/patients', { replace: true });
       }
-    } else if (role === 'INVENTORY_MANAGER' || role === 'PROCUREMENT_OFFICER') {
+    } else if (role === 'INVENTORY_MANAGER') {
+      if (location.pathname === '/staff/dashboard' || location.pathname === '/staff' || location.pathname === '/staff/' || location.pathname === '/staff/assets' || location.pathname === '/staff/reports') {
+        navigate('/staff/inventory?tab=purchases', { replace: true });
+      }
+    } else if (role === 'PROCUREMENT_OFFICER') {
       if (location.pathname === '/staff/dashboard' || location.pathname === '/staff' || location.pathname === '/staff/') {
         navigate('/staff/inventory', { replace: true });
       }
     } else if (role === 'INSURANCE_COORDINATOR') {
-      if (location.pathname.startsWith('/staff/patients') || location.pathname === '/staff/dashboard' || location.pathname === '/staff' || location.pathname === '/staff/') {
-        navigate('/staff/insurance', { replace: true });
+      if (location.pathname.startsWith('/staff/patients') || location.pathname === '/staff/dashboard' || location.pathname === '/staff' || location.pathname === '/staff/' || location.pathname === '/staff/reports') {
+        navigate('/staff/insurance?tab=pmjay', { replace: true });
       }
     } else if (role === 'LAB_TECHNICIAN') {
       if (location.pathname === '/staff/dashboard' || location.pathname === '/staff' || location.pathname === '/staff/') {
@@ -467,24 +472,33 @@ export const StaffLayout: React.FC = () => {
     },
   ];
 
-  // Dedicated Navigation for Insurance / Cashless Desk
+  // Dedicated Navigation for Insurance / Cashless Desk (Clean top-level sections, PM-JAY mandatory)
   const insuranceCoordinatorNavGroup: NavGroup = {
-    title: 'Cashless & TPA Claims Desk',
+    title: 'Insurance & PM-JAY Desk',
     translationKey: 'navigation.cashlessTpaDesk',
     items: [
-      { label: 'Cashless & TPA Claims Desk', translationKey: 'navigation.insurance', path: '/staff/insurance', icon: ShieldCheck },
-      { label: 'TPA Claims & Settlement Reports', translationKey: 'navigation.reports', path: '/staff/reports', icon: BarChart3 },
+      { label: 'PM-JAY (Ayushman ₹5L)', translationKey: 'navigation.insurancePmjay', path: '/staff/insurance?tab=pmjay', icon: ShieldCheck },
+      { label: 'IPD & Patient Policies', translationKey: 'navigation.insurancePolicies', path: '/staff/insurance?tab=policies', icon: UserCheck },
+      { label: 'Pre-Authorizations', translationKey: 'navigation.insurancePreAuth', path: '/staff/insurance?tab=preauth', icon: Clock },
+      { label: 'Claims & Adjudication', translationKey: 'navigation.insuranceClaims', path: '/staff/insurance?tab=claims', icon: FileCheck },
+      { label: 'Settlements & History', translationKey: 'navigation.insuranceSettlements', path: '/staff/insurance?tab=settlements', icon: Receipt },
+      { label: 'Insurance Analytics (2D/3D)', translationKey: 'navigation.insuranceAnalytics', path: '/staff/insurance?tab=analytics', icon: BarChart3 },
     ],
   };
 
-  // Dedicated Navigation for Inventory Manager
+  // Dedicated Navigation for Inventory Manager (Clean sections — no Assets or generic Reports)
   const inventoryManagerNavGroup: NavGroup = {
-    title: 'Materials & Inventory Operations',
+    title: 'Hospital Inventory Desk',
     translationKey: 'navigation.inventoryOperations',
     items: [
-      { label: 'Inventory & Stock Control', translationKey: 'navigation.inventory', path: '/staff/inventory', icon: ShoppingBag },
-      { label: 'Hospital Assets & Equipment', translationKey: 'navigation.assets', path: '/staff/assets', icon: Wrench },
-      { label: 'Stock & Materials Reports', translationKey: 'navigation.reports', path: '/staff/reports', icon: BarChart3 },
+      { label: 'Purchases (Stock In)', translationKey: 'navigation.inventoryPurchases', path: '/staff/inventory?tab=purchases', icon: ShoppingBag },
+      { label: 'Sales & Issues', translationKey: 'navigation.inventorySales', path: '/staff/inventory?tab=sales', icon: TrendingUp },
+      { label: 'Staff / Ward Requests', translationKey: 'navigation.inventoryWardRequests', path: '/staff/inventory?tab=requests', icon: CheckSquare },
+      { label: 'History (By Date)', translationKey: 'navigation.inventoryHistory', path: '/staff/inventory?tab=history', icon: History },
+      { label: 'Stock & Items', translationKey: 'navigation.inventoryStock', path: '/staff/inventory?tab=stock', icon: Layers },
+      { label: 'Expiry & Low-Stock Alerts', translationKey: 'navigation.inventoryAlerts', path: '/staff/inventory?tab=alerts', icon: AlertOctagon },
+      { label: 'Returns & Write-Offs', translationKey: 'navigation.inventoryReturns', path: '/staff/inventory?tab=returns', icon: ArrowRightLeft },
+      { label: 'Inventory Analytics (2D/3D)', translationKey: 'navigation.inventoryAnalytics', path: '/staff/inventory?tab=analytics', icon: BarChart3 },
     ],
   };
 
@@ -856,7 +870,7 @@ export const StaffLayout: React.FC = () => {
                 const currentFull = location.pathname + location.search;
                 const isAnalyticsQuery = new URLSearchParams(location.search).get('view') === 'analytics';
                 const isActive = item.path.includes('?')
-                  ? (currentFull === item.path || (location.pathname === '/staff/branch-manager' && item.path.endsWith('?tab=overview') && !location.search) || (location.pathname === '/staff/nurse-workspace' && item.path.endsWith('?tab=patients') && !location.search))
+                  ? (currentFull === item.path || (location.pathname === '/staff/branch-manager' && item.path.endsWith('?tab=overview') && !location.search) || (location.pathname === '/staff/nurse-workspace' && item.path.endsWith('?tab=patients') && !location.search) || (location.pathname === '/staff/inventory' && item.path.endsWith('?tab=purchases') && !location.search) || (location.pathname === '/staff/insurance' && item.path.endsWith('?tab=pmjay') && !location.search))
                   : (!isAnalyticsQuery && (location.pathname === item.path || (item.path !== '/staff/dashboard' && location.pathname.startsWith(item.path + '/'))));
                 const displayLabel = item.translationKey ? t(item.translationKey, item.label) : item.label;
 
@@ -1200,8 +1214,11 @@ export const StaffLayout: React.FC = () => {
             </div>
           </div>
 
-          {/* Right: Language Selector, Notifications & Clinician Profile */}
+          {/* Right: Quick Calculator (Inventory & Receptionist), Language Selector, Notifications & Clinician Profile */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {(role === 'INVENTORY_MANAGER' || role === 'RECEPTIONIST') && (
+              <QuickCalculatorWidget />
+            )}
             {/* Global Language Selector */}
             <LanguageSelector variant="compact" />
 

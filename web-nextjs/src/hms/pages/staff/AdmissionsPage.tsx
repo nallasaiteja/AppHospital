@@ -152,6 +152,10 @@ export const AdmissionsPage: React.FC = () => {
   const [reqDepositAmount, setReqDepositAmount] = useState('5000');
   const [reqReferredByDoctor, setReqReferredByDoctor] = useState('');
   const [reqReferredByPhone, setReqReferredByPhone] = useState('');
+  const [reqInsuranceProvider, setReqInsuranceProvider] = useState('');
+  const [reqPolicyNumber, setReqPolicyNumber] = useState('');
+  const [reqInitialConsent, setReqInitialConsent] = useState('');
+  const [reqConsentNotes, setReqConsentNotes] = useState('');
   const [quickPatientBilling, setQuickPatientBilling] = useState<{
     patientId: string;
     name?: string;
@@ -370,12 +374,20 @@ export const AdmissionsPage: React.FC = () => {
         admission_deposit: parseFloat(reqDepositAmount || '0'),
         referred_by_doctor: reqReferredByDoctor.trim() || undefined,
         referred_by_phone: reqReferredByPhone.trim() ? normalizeIndianPhone(reqReferredByPhone) : undefined,
+        insurance_provider: reqInsuranceProvider.trim() || undefined,
+        insurance_policy_number: reqPolicyNumber.trim() || undefined,
+        informed_consent_type: reqInitialConsent || undefined,
+        consent_notes: reqConsentNotes.trim() || undefined,
       } as any);
 
       setShowRequestAdmissionModal(false);
       setReqDiagnosis('');
       setReqReferredByDoctor('');
       setReqReferredByPhone('');
+      setReqInsuranceProvider('');
+      setReqPolicyNumber('');
+      setReqInitialConsent('');
+      setReqConsentNotes('');
       triggerSuccessAlert(`Inpatient Admission ${res.admission_number} requested successfully. Bed allocation queued.`);
       loadAllData();
     } catch (err: any) {
@@ -1166,6 +1178,57 @@ export const AdmissionsPage: React.FC = () => {
                   value={reqReferredByPhone}
                   onChange={(e) => setReqReferredByPhone(e.target.value)}
                   placeholder="e.g. 9876543210"
+                />
+              </div>
+            </div>
+
+            {/* Card 5: Insurance & Informed Consent (Optional) & Submit */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-base font-bold text-slate-900">
+                  5. Insurance &amp; Informed Consent <span className="text-xs font-normal text-slate-400">(Optional)</span>
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Optional insurance/TPA coverage and standard hospital treatment consent.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Insurance / TPA Provider (Optional)"
+                  value={reqInsuranceProvider}
+                  onChange={(e) => setReqInsuranceProvider(e.target.value)}
+                  placeholder="e.g. Star Health / ICICI Lombard"
+                />
+                <Input
+                  label="Policy / Card Number (Optional)"
+                  value={reqPolicyNumber}
+                  onChange={(e) => setReqPolicyNumber(e.target.value)}
+                  placeholder="e.g. POL-8823901"
+                />
+              </div>
+
+              <Select
+                label="Initial Informed Consent (Optional)"
+                value={reqInitialConsent}
+                onChange={(e) => setReqInitialConsent(e.target.value)}
+                options={[
+                  { value: '', label: '-- Select Informed Consent (Optional) --' },
+                  { value: 'GENERAL_TREATMENT', label: 'General Medical Treatment & Hospital Care' },
+                  { value: 'SURGERY_ANESTHESIA', label: 'Surgical & Anesthetic Consent' },
+                  { value: 'DATA_SHARING', label: 'Health Records & Telemedicine Consent' },
+                ]}
+              />
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Consent Documentation Notes (Optional)
+                </label>
+                <textarea
+                  value={reqConsentNotes}
+                  onChange={(e) => setReqConsentNotes(e.target.value)}
+                  placeholder="Patient or authorized surrogate signed standard hospital admission consent..."
+                  className="w-full h-20 p-3 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-500/15"
                 />
               </div>
 

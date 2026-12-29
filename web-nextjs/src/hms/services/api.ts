@@ -981,6 +981,7 @@ export const billingFinanceService = {
   createCorporateCustomer: async (payload: any) => (await api.post('/billing-finance/corporate-customers/', payload)).data,
   adjustCorporateCreditLimit: async (id: string, payload: { credit_limit: string }) => (await api.post(`/billing-finance/corporate-customers/${id}/adjust-credit-limit/`, payload)).data,
   getPatientCoverages: async (params?: any) => (await api.get('/billing-finance/patient-coverages/', { params })).data,
+  getInsuranceHubSummary: async (params?: any) => (await api.get('/billing-finance/insurance-hub/summary/', { params })).data,
   createPatientCoverage: async (payload: any) => (await api.post('/billing-finance/patient-coverages/', payload)).data,
   verifyPatientCoverage: async (id: string) => (await api.post(`/billing-finance/patient-coverages/${id}/verify-policy/`)).data,
   getEligibilityChecks: async (params?: any) => (await api.get('/billing-finance/eligibility-checks/', { params })).data,
@@ -1356,6 +1357,27 @@ export const pharmacyService = {
     api.get('/pharmacy/outstanding-balances/', { params }).then(r => r.data),
   getVendorPerformance: (params?: any) =>
     api.get('/pharmacy/vendor-performance/', { params }).then(r => r.data),
+
+  // Unified Simple Inventory Hub (Purchases, Sales & Date-based History)
+  getInventoryHubSummary: (params?: {
+    date_from?: string;
+    date_to?: string;
+    supplier_id?: string;
+    search?: string;
+    branch_id?: string;
+  }) => api.get('/pharmacy/inventory-hub/summary/', { params }).then(r => r.data),
+  recordQuickPurchase: (data: any) =>
+    api.post('/pharmacy/inventory-hub/quick-purchase/', data).then(r => r.data),
+  recordQuickSale: (data: any) =>
+    api.post('/pharmacy/inventory-hub/quick-sale/', data).then(r => r.data),
+  recordQuickReturnWriteOff: (data: any) =>
+    api.post('/pharmacy/inventory-hub/quick-return-writeoff/', data).then(r => r.data),
+  getWardStockRequests: (params?: { mine?: string; status?: string; branch_id?: string }) =>
+    api.get('/pharmacy/inventory-hub/ward-requests/', { params }).then(r => r.data),
+  createWardStockRequest: (data: any) =>
+    api.post('/pharmacy/inventory-hub/ward-requests/', data).then(r => r.data),
+  actionWardStockRequest: (id: string, data: { action: 'ISSUE' | 'REJECT'; quantity_to_issue?: number; rejection_reason?: string }) =>
+    api.post(`/pharmacy/inventory-hub/ward-requests/${id}/action/`, data).then(r => r.data),
 };
 
 export const procurementService = pharmacyService;

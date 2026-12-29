@@ -43,8 +43,17 @@ import { Select } from '../../components/common/Select';
 import { Input } from '../../components/common/Input';
 import { useBranch } from '../../context/BranchContext';
 import { useAuth } from '../../context/AuthContext';
+import { SimpleInventoryDesk } from '../../components/inventory/SimpleInventoryDesk';
 
 export const InventoryPage: React.FC = () => {
+  const { role } = useAuth();
+  if (role === 'INVENTORY_MANAGER') {
+    return <SimpleInventoryDesk />;
+  }
+  return <FullProcurementInventoryPage />;
+};
+
+const FullProcurementInventoryPage: React.FC = () => {
   const { t } = useTranslation();
   const { currentBranch } = useBranch();
   const { role } = useAuth();

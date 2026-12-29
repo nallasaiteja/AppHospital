@@ -36,6 +36,7 @@ import { doctorWorkspaceService, pharmacyService, diagnosticsService, opdService
 import { downloadOrPrintReport } from '../../utils/printReport';
 import { DoctorDashboardView } from '../../components/doctor/DoctorDashboardView';
 import { VoicePrescriptionModal } from '../../components/clinical/VoicePrescriptionModal';
+import { WardStockRequestButton } from '../../components/inventory/WardStockRequestButton';
 import { Modal } from '../../components/common/Modal';
 import { LoungeTVPage } from '../LoungeTVPage';
 import clsx from 'clsx';
@@ -623,8 +624,9 @@ const handleTabChange = (tab: string, context?: any) => {
           </div>
         </div>
 
-        {/* Doctor Header Actions: Direct Lounge TV Button */}
+        {/* Doctor Header Actions: Request Stock + Direct Lounge TV Button */}
         <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+          <WardStockRequestButton defaultWard={staffProfile?.specialization || 'Doctor Clinic'} />
           <button
             onClick={() => setShowLoungeTVModal(true)}
             className="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-800 font-bold text-xs flex items-center gap-2 transition shadow-sm"

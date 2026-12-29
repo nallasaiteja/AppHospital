@@ -33,6 +33,7 @@ import { Select } from '../../components/common/Select';
 import { AlertBanner } from '../../components/common/AlertBanner';
 import { parseApiError } from '../../utils/errorHandler';
 import { PmjaySchemePanel } from '../../components/analytics/PmjaySchemePanel';
+import { SimpleInsuranceDesk } from '../../components/insurance/SimpleInsuranceDesk';
 
 type TabType =
   | 'overview'
@@ -51,6 +52,14 @@ type TabType =
   | 'receivables';
 
 export const InsurancePage: React.FC = () => {
+  const { role } = useAuth();
+  if (role === 'INSURANCE_COORDINATOR') {
+    return <SimpleInsuranceDesk />;
+  }
+  return <FullInsurancePage />;
+};
+
+const FullInsurancePage: React.FC = () => {
   const { t } = useTranslation();
   const { role } = useAuth();
   const isReadOnlyRole = ['BRANCH_MANAGER', 'HOSPITAL_ADMIN', 'AUDITOR'].includes(role || '');

@@ -227,8 +227,6 @@ export const ROLE_MODULE_ACTIONS: Record<UserRole, Partial<Record<RBACModule, RB
   },
   INVENTORY_MANAGER: {
     INVENTORY: ['view', 'create', 'edit', 'approve', 'export'],
-    ASSETS: ['view', 'create', 'edit'],
-    REPORTS: ['view', 'export'],
   },
   PROCUREMENT_OFFICER: {
     INVENTORY: ['view', 'create', 'edit', 'approve', 'export'],
@@ -249,7 +247,6 @@ export const ROLE_MODULE_ACTIONS: Record<UserRole, Partial<Record<RBACModule, RB
   },
   INSURANCE_COORDINATOR: {
     INSURANCE: ['view', 'create', 'edit', 'approve', 'export'],
-    REPORTS: ['view', 'export'],
   },
   // J. ACCOUNTANT: Consolidated into Finance Manager (Legacy alias)
   ACCOUNTANT: {
@@ -496,7 +493,10 @@ export function canAccessRoute(
     if (role === 'FINANCE_MANAGER' || role === 'ACCOUNTANT') return false;
   }
   if (pathname.startsWith('/staff/reports')) {
-    if (role === 'PROCUREMENT_OFFICER') return false;
+    if (role === 'PROCUREMENT_OFFICER' || role === 'INVENTORY_MANAGER' || role === 'INSURANCE_COORDINATOR') return false;
+  }
+  if (pathname.startsWith('/staff/assets')) {
+    if (role === 'INVENTORY_MANAGER') return false;
   }
   if (pathname.startsWith('/staff/department-head')) {
     return ['DEPARTMENT_HEAD', 'SUPER_ADMIN', 'HOSPITAL_ADMIN', 'BRANCH_MANAGER'].includes(role);

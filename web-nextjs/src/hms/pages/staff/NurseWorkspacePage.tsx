@@ -43,6 +43,7 @@ import {
   NursingNoteItem
 } from '../../services/nurseService';
 import { useAuth } from '../../context/AuthContext';
+import { WardStockRequestButton } from '../../components/inventory/WardStockRequestButton';
 import { useTranslation } from 'react-i18next';
 
 type TabKey = 'patients' | 'medications' | 'tasks' | 'handover';
@@ -664,7 +665,8 @@ export const NurseWorkspacePage: React.FC = () => {
       </div>
 
       {/* PRIMARY SECTION TABS (The 4 Official Requirements) */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-2 shadow-xs flex items-center gap-2 overflow-x-auto">
+      <div className="bg-white border border-slate-200 rounded-2xl p-2 shadow-xs flex items-center justify-between gap-2 overflow-x-auto">
+        <div className="flex items-center gap-2">
         <button
           onClick={() => setTab('patients')}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition shrink-0 ${
@@ -721,6 +723,8 @@ export const NurseWorkspacePage: React.FC = () => {
             <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
           )}
         </button>
+        </div>
+        <WardStockRequestButton defaultWard="Nursing Ward" />
       </div>
 
       {/* ========================================================================= */}
