@@ -20,8 +20,11 @@ import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { useBranch } from '../../context/BranchContext';
 import { InventoryAnalytics2D3D } from './InventoryAnalytics2D3D';
+import { PurchaseEntryGrid } from './PurchaseEntryGrid';
+import { SalesBillEntryGrid } from './SalesBillEntryGrid';
+import { InventoryReportsHub } from './InventoryReportsHub';
 
-type SimpleTab = 'purchases' | 'sales' | 'requests' | 'history' | 'stock' | 'alerts' | 'returns' | 'analytics';
+type SimpleTab = 'purchases' | 'sales' | 'requests' | 'reports' | 'history' | 'stock' | 'alerts' | 'returns' | 'analytics';
 
 const fmtINR = (val: string | number | undefined) => {
   const n = Number(val || 0);
@@ -43,6 +46,7 @@ export const SimpleInventoryDesk: React.FC = () => {
   const activeTab: SimpleTab =
     rawTab === 'sales' ||
     rawTab === 'requests' ||
+    rawTab === 'reports' ||
     rawTab === 'history' ||
     rawTab === 'stock' ||
     rawTab === 'alerts' ||
@@ -446,10 +450,10 @@ export const SimpleInventoryDesk: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowItemModal(true)}
-            className="px-3 py-2 text-xs font-semibold rounded-xl bg-cyan-600 text-white hover:bg-cyan-700 flex items-center gap-1.5"
+            className="px-3.5 py-2 text-xs font-bold rounded-xl bg-teal-600 !text-white hover:bg-teal-700 flex items-center gap-1.5 shadow-xs transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            + Add Item
+            Add Item
           </button>
           <button
             type="button"
@@ -468,130 +472,21 @@ export const SimpleInventoryDesk: React.FC = () => {
       {/* Active section controlled by Left Sidebar navigation */}
 
       {/* ============================================================ */}
-      {/* TAB 1: PURCHASES (STOCK IN)                                  */}
+      {/* TAB 1: MULTI-ROW PURCHASE ENTRY GRID (1PHARMACY STYLE)       */}
       {/* ============================================================ */}
       {activeTab === 'purchases' && (
         <div className="space-y-5">
-          <form
-            onSubmit={handleRecordPurchase}
-            className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Record Purchase (Stock In)</h2>
-                <p className="text-xs text-slate-500">
-                  Immediately updates Pharmacy stock, creates GRN &amp; Supplier Bill, and posts to Finance.
-                </p>
-              </div>
-              <div className="text-xs font-bold text-cyan-700 bg-cyan-50 border border-cyan-200 px-3 py-1.5 rounded-lg">
-                Total: ₹{fmtINR(Number(pQuantity || 0) * Number(pUnitCost || 0))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <Select
-                label="Supplier *"
-                value={pSupplierId}
-                onChange={(e) => setPSupplierId(e.target.value)}
-                required
-                options={[
-                  { value: '', label: '-- Select Supplier --' },
-                  ...supplierSummary.map((s) => ({
-                    value: s.supplier_id,
-                    label: `${s.supplier_name} (${s.code})`,
-                  })),
-                ]}
-              />
-              <Select
-                label="Medicine / Item *"
-                value={pMedicineId}
-                onChange={(e) => {
-                  setPMedicineId(e.target.value);
-                  const found = stockItems.find((x) => x.id === e.target.value);
-                  if (found) {
-                    if (Number(found.unit_purchase_cost) > 0) setPUnitCost(String(found.unit_purchase_cost));
-                    if (Number(found.unit_selling_price) > 0) setPSellingPrice(String(found.unit_selling_price));
-                  }
-                }}
-                required
-                options={[
-                  { value: '', label: '-- Select Item --' },
-                  ...stockItems.map((m) => ({
-                    value: m.id,
-                    label: `${m.brand_name} (Stock: ${m.total_stock})`,
-                  })),
-                ]}
-              />
-              <Input
-                label="Quantity Taken *"
-                type="number"
-                min="1"
-                value={pQuantity}
-                onChange={(e) => setPQuantity(e.target.value)}
-                required
-              />
-              <Input
-                label="Purchase Rate / Unit (₹) *"
-                type="number"
-                step="0.01"
-                min="0"
-                value={pUnitCost}
-                onChange={(e) => setPUnitCost(e.target.value)}
-                required
-              />
-              <Input
-                label="Selling Price / MRP (₹)"
-                type="number"
-                step="0.01"
-                min="0"
-                value={pSellingPrice}
-                onChange={(e) => setPSellingPrice(e.target.value)}
-              />
-              <Input
-                label="Expiry Date"
-                type="date"
-                value={pExpiryDate}
-                onChange={(e) => setPExpiryDate(e.target.value)}
-              />
-              <Input
-                label="Batch Number (Optional)"
-                value={pBatchNumber}
-                onChange={(e) => setPBatchNumber(e.target.value)}
-                placeholder="Auto-generated if blank"
-              />
-              <Input
-                label="Supplier Bill / Invoice No. (Optional)"
-                value={pInvoiceNumber}
-                onChange={(e) => setPInvoiceNumber(e.target.value)}
-                placeholder="e.g. INV-2026-441"
-              />
-              <Select
-                label="Payment Status"
-                value={pPaymentStatus}
-                onChange={(e) => setPPaymentStatus(e.target.value)}
-                options={[
-                  { value: 'UNPAID', label: 'Credit / Unpaid (Payable)' },
-                  { value: 'PAID', label: 'Paid Immediately' },
-                ]}
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
-              <Input
-                label=""
-                value={pNotes}
-                onChange={(e) => setPNotes(e.target.value)}
-                placeholder="Optional notes (e.g. received in good condition)..."
-              />
-              <button
-                type="submit"
-                disabled={submitting}
-                className="px-5 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-cyan-600 text-white hover:bg-cyan-700 disabled:opacity-50 whitespace-nowrap"
-              >
-                {submitting ? 'Saving...' : 'Save Purchase & Add Stock'}
-              </button>
-            </div>
-          </form>
+          <PurchaseEntryGrid
+            stockItems={stockItems}
+            suppliers={supplierSummary}
+            branchId={currentBranch?.id}
+            onSuccess={(msg) => {
+              setSuccess(msg);
+              setError(null);
+              fetchHub();
+            }}
+            onError={(msg) => setError(msg)}
+          />
 
           {/* Recent Purchases Table */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -660,110 +555,21 @@ export const SimpleInventoryDesk: React.FC = () => {
       )}
 
       {/* ============================================================ */}
-      {/* TAB 2: SALES & ISSUES                                        */}
+      {/* TAB 2: MULTI-ROW SALES & WHOLESALE BILL ENTRY GRID           */}
       {/* ============================================================ */}
       {activeTab === 'sales' && (
         <div className="space-y-5">
-          <form
-            onSubmit={handleRecordSale}
-            className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Record Sale / Ward Issue (Stock Out)</h2>
-                <p className="text-xs text-slate-500">
-                  Deducts stock FEFO, updates Pharmacy, creates Patient Bill if patient selected, and posts to Finance.
-                </p>
-              </div>
-              <div className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
-                Total: ₹{fmtINR(Number(sQuantity || 0) * Number(sUnitPrice || 0))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <Select
-                label="Medicine / Item *"
-                value={sMedicineId}
-                onChange={(e) => {
-                  setSMedicineId(e.target.value);
-                  const found = stockItems.find((x) => x.id === e.target.value);
-                  if (found) setSUnitPrice(String(found.unit_selling_price || found.unit_purchase_cost || '0'));
-                }}
-                required
-                options={[
-                  { value: '', label: '-- Select Item --' },
-                  ...stockItems.map((m) => ({
-                    value: m.id,
-                    label: `${m.brand_name} (Avail: ${m.total_stock})`,
-                  })),
-                ]}
-              />
-              <Input
-                label="Quantity *"
-                type="number"
-                min="1"
-                value={sQuantity}
-                onChange={(e) => setSQuantity(e.target.value)}
-                required
-              />
-              <Input
-                label="Unit Price (₹)"
-                type="number"
-                step="0.01"
-                min="0"
-                value={sUnitPrice}
-                onChange={(e) => setSUnitPrice(e.target.value)}
-              />
-              <Select
-                label="Type"
-                value={sSaleType}
-                onChange={(e) => setSSaleType(e.target.value as any)}
-                options={[
-                  { value: 'DIRECT_SALE', label: 'Direct Counter / Patient Sale' },
-                  { value: 'WARD_ISSUE', label: 'IPD Ward / OT Issue' },
-                ]}
-              />
-              <Select
-                label="Link to Patient (Optional — Auto-creates Bill)"
-                value={sPatientId}
-                onChange={(e) => setSPatientId(e.target.value)}
-                options={[
-                  { value: '', label: '-- Walk-In / Ward (No Patient Bill) --' },
-                  ...patients.map((pt: any) => ({
-                    value: pt.id,
-                    label: `${pt.full_name || pt.user_profile?.full_name || 'Patient'} (${pt.medical_record_number})`,
-                  })),
-                ]}
-              />
-              <Select
-                label="Payment Mode"
-                value={sPaymentMethod}
-                onChange={(e) => setSPaymentMethod(e.target.value)}
-                options={[
-                  { value: 'CASH', label: 'Cash (Paid)' },
-                  { value: 'UPI', label: 'UPI (Paid)' },
-                  { value: 'CARD', label: 'Card (Paid)' },
-                  { value: 'PENDING', label: 'Add to Pending Bill' },
-                ]}
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
-              <Input
-                label=""
-                value={sBuyerOrWard}
-                onChange={(e) => setSBuyerOrWard(e.target.value)}
-                placeholder="Buyer name or Ward / Department (e.g. ICU Ward, Walk-in Customer)..."
-              />
-              <button
-                type="submit"
-                disabled={submitting}
-                className="px-5 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap"
-              >
-                {submitting ? 'Saving...' : 'Save Sale & Update Stock'}
-              </button>
-            </div>
-          </form>
+          <SalesBillEntryGrid
+            stockItems={stockItems}
+            patients={patients}
+            branchId={currentBranch?.id}
+            onSuccess={(msg) => {
+              setSuccess(msg);
+              setError(null);
+              fetchHub();
+            }}
+            onError={(msg) => setError(msg)}
+          />
 
           {/* All Hospital Sales & Issues Table */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -965,6 +771,11 @@ export const SimpleInventoryDesk: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* ============================================================ */}
+      {/* TAB: STOCK, SALES, PURCHASE & GST REPORTS HUB (22 REPORTS)   */}
+      {/* ============================================================ */}
+      {activeTab === 'reports' && <InventoryReportsHub branchId={currentBranch?.id} />}
 
       {/* ============================================================ */}
       {/* TAB 3: HISTORY (BY DATE — ITEMS TAKEN, TOTAL SALES, SUPPLIER)*/}

@@ -1378,6 +1378,12 @@ export const pharmacyService = {
     api.post('/pharmacy/inventory-hub/ward-requests/', data).then(r => r.data),
   actionWardStockRequest: (id: string, data: { action: 'ISSUE' | 'REJECT'; quantity_to_issue?: number; rejection_reason?: string }) =>
     api.post(`/pharmacy/inventory-hub/ward-requests/${id}/action/`, data).then(r => r.data),
+  submitBatchPurchase: (data: any) =>
+    api.post('/pharmacy/inventory-hub/batch-purchase/', data).then(r => r.data),
+  submitBatchSale: (data: any) =>
+    api.post('/pharmacy/inventory-hub/batch-sale/', data).then(r => r.data),
+  getInventoryERPReport: (reportKey: string, params?: { date_from?: string; date_to?: string; branch_id?: string }) =>
+    api.get(`/pharmacy/inventory-hub/reports/${reportKey}/`, { params }).then(r => r.data),
 };
 
 export const procurementService = pharmacyService;

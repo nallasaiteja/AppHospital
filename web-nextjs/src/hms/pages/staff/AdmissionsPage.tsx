@@ -147,6 +147,7 @@ export const AdmissionsPage: React.FC = () => {
   const [reqSource, setReqSource] = useState<'EMERGENCY' | 'OPD' | 'DIRECT' | 'TRANSFER'>('OPD');
   const [reqPriority, setReqPriority] = useState<'ROUTINE' | 'URGENT' | 'STAT_EMERGENCY'>('ROUTINE');
   const [reqWardType, setReqWardType] = useState('GENERAL');
+  const [reqFloor, setReqFloor] = useState('');
   const [reqDiagnosis, setReqDiagnosis] = useState('');
   const [reqExpectedStayDays, setReqExpectedStayDays] = useState('4');
   const [reqDepositAmount, setReqDepositAmount] = useState('5000');
@@ -369,6 +370,7 @@ export const AdmissionsPage: React.FC = () => {
         admission_source: reqSource || 'OPD',
         priority: reqPriority || 'ROUTINE',
         requested_ward_type: reqWardType || 'GENERAL',
+        requested_floor: reqFloor || undefined,
         initial_diagnosis: reqDiagnosis.trim() || 'Initial Clinical Assessment Pending',
         expected_discharge_date: expDate.toISOString().split('T')[0],
         admission_deposit: parseFloat(reqDepositAmount || '0'),
@@ -382,6 +384,7 @@ export const AdmissionsPage: React.FC = () => {
 
       setShowRequestAdmissionModal(false);
       setReqDiagnosis('');
+      setReqFloor('');
       setReqReferredByDoctor('');
       setReqReferredByPhone('');
       setReqInsuranceProvider('');
@@ -1064,7 +1067,7 @@ export const AdmissionsPage: React.FC = () => {
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Select
                   label="Admission Source (Optional)"
                   value={reqSource}
@@ -1098,6 +1101,22 @@ export const AdmissionsPage: React.FC = () => {
                     { value: 'PRIVATE', label: 'Private Room' },
                     { value: 'ICU', label: 'Intensive Care Unit (ICU)' },
                     { value: 'CCU', label: 'Coronary Care Unit (CCU)' },
+                  ]}
+                />
+
+                <Select
+                  label="Floor (Optional)"
+                  value={reqFloor}
+                  onChange={(e) => setReqFloor(e.target.value)}
+                  options={[
+                    { value: '', label: '-- Select Floor (Optional) --' },
+                    { value: 'Ground Floor', label: 'Ground Floor' },
+                    { value: '1st Floor', label: '1st Floor' },
+                    { value: '2nd Floor', label: '2nd Floor' },
+                    { value: '3rd Floor', label: '3rd Floor' },
+                    { value: '4th Floor', label: '4th Floor' },
+                    { value: '5th Floor', label: '5th Floor' },
+                    { value: '6th Floor', label: '6th Floor' },
                   ]}
                 />
               </div>

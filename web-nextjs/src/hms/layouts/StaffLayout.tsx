@@ -491,11 +491,12 @@ export const StaffLayout: React.FC = () => {
     title: 'Hospital Inventory Desk',
     translationKey: 'navigation.inventoryOperations',
     items: [
-      { label: 'Purchases (Stock In)', translationKey: 'navigation.inventoryPurchases', path: '/staff/inventory?tab=purchases', icon: ShoppingBag },
-      { label: 'Sales & Issues', translationKey: 'navigation.inventorySales', path: '/staff/inventory?tab=sales', icon: TrendingUp },
+      { label: 'Purchase Entry', translationKey: 'navigation.inventoryPurchases', path: '/staff/inventory?tab=purchases', icon: ShoppingBag },
+      { label: 'Sales & Bill Entry', translationKey: 'navigation.inventorySales', path: '/staff/inventory?tab=sales', icon: TrendingUp },
       { label: 'Staff / Ward Requests', translationKey: 'navigation.inventoryWardRequests', path: '/staff/inventory?tab=requests', icon: CheckSquare },
-      { label: 'History (By Date)', translationKey: 'navigation.inventoryHistory', path: '/staff/inventory?tab=history', icon: History },
       { label: 'Stock & Items', translationKey: 'navigation.inventoryStock', path: '/staff/inventory?tab=stock', icon: Layers },
+      { label: 'Stock & GST Reports', translationKey: 'navigation.inventoryErpReports', path: '/staff/inventory?tab=reports', icon: FileSpreadsheet },
+      { label: 'History (By Date)', translationKey: 'navigation.inventoryHistory', path: '/staff/inventory?tab=history', icon: History },
       { label: 'Expiry & Low-Stock Alerts', translationKey: 'navigation.inventoryAlerts', path: '/staff/inventory?tab=alerts', icon: AlertOctagon },
       { label: 'Returns & Write-Offs', translationKey: 'navigation.inventoryReturns', path: '/staff/inventory?tab=returns', icon: ArrowRightLeft },
       { label: 'Inventory Analytics (2D/3D)', translationKey: 'navigation.inventoryAnalytics', path: '/staff/inventory?tab=analytics', icon: BarChart3 },
@@ -718,6 +719,7 @@ export const StaffLayout: React.FC = () => {
   }
 
   const totalAuthorizedSections = visibleNavGroups.reduce((sum, g) => sum + g.items.length, 0);
+  const isTopNavLayout = role === 'INVENTORY_MANAGER';
   const isMultiBranchRole = role ? ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'INVESTMENT_MANAGER'].includes(role) : false;
   const isReadOnlySupervisory = role ? STRICT_READ_ONLY_ROLES.includes(role) : false;
   const dataScope = role ? ROLE_DATA_SCOPES[role] || 'OWN' : 'OWN';
@@ -738,7 +740,8 @@ export const StaffLayout: React.FC = () => {
         />
       )}
 
-      {/* Sidebar (Drawer on mobile, Collapsible on desktop) */}
+      {/* Sidebar (Drawer on mobile, Collapsible on desktop) — Hidden when using full-width Horizontal Top Nav */}
+      {!isTopNavLayout && (
       <aside
         className={clsx(
           'fixed inset-y-0 left-0 z-50 bg-white border-r border-slate-200 transition-all duration-300 flex flex-col shadow-sm',
@@ -780,7 +783,7 @@ export const StaffLayout: React.FC = () => {
                                         ? '/staff/radiology'
                                         : role === 'PHARMACIST'
                                           ? '/staff/pharmacy'
-                                          : role === 'INVENTORY_MANAGER' || role === 'PROCUREMENT_OFFICER'
+                                          : role === 'PROCUREMENT_OFFICER'
                                             ? '/staff/inventory'
                                             : role === 'RECEPTIONIST'
                                               ? '/staff/patients'
@@ -1090,27 +1093,52 @@ export const StaffLayout: React.FC = () => {
           </div>
         )}
       </aside>
+      )}
 
       {/* Main Content Area */}
       <div
         className={clsx(
           'flex-1 flex flex-col min-w-0 transition-all duration-300 w-full',
           'pl-0', // default mobile
-          isSidebarOpen ? 'lg:pl-64' : 'lg:pl-20' // desktop offset
+          isTopNavLayout ? 'lg:pl-0' : (isSidebarOpen ? 'lg:pl-64' : 'lg:pl-20') // desktop offset
         )}
       >
         {/* Top Header */}
         <header className="h-16 border-b border-slate-200 bg-white/95 backdrop-blur-md sticky top-0 z-30 flex items-center justify-between px-3 sm:px-6 shrink-0">
-          {/* Left: Mobile Drawer Trigger + Branch Switcher */}
+          {/* Left: Brand Logo (Top-Nav Layout) or Mobile Drawer Trigger + Branch Switcher */}
           <div className="flex items-center gap-2 sm:gap-4 min-w-0">
-            {/* Mobile Hamburger Button */}
-            <button
-              onClick={() => setIsMobileDrawerOpen(true)}
-              className="p-2 -ml-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 lg:hidden flex items-center justify-center shrink-0"
-              aria-label="Open Navigation Menu"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+            {isTopNavLayout ? (
+              <Link to="/staff/inventory" className="flex items-center gap-2.5 shrink-0 mr-1">
+                {activeHospital?.logo_url ? (
+                  <img
+                    src={activeHospital.logo_url}
+                    alt={activeHospital.name}
+                    className="w-9 h-9 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shrink-0 shadow-xs"
+                  />
+                ) : (
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-teal-600 to-emerald-600 text-white flex items-center justify-center font-bold shrink-0 shadow-sm shadow-teal-500/20">
+                    <Activity className="w-4 h-4 stroke-[2.5]" />
+                  </div>
+                )}
+                <div className="leading-tight hidden sm:block">
+                  <span className="font-extrabold text-sm tracking-tight text-slate-900 block">
+                    {activeHospital?.name || 'Merugu HMS'}
+                  </span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-teal-700 block">
+                    Inventory Suite
+                  </span>
+                </div>
+              </Link>
+            ) : (
+              /* Mobile Hamburger Button */
+              <button
+                onClick={() => setIsMobileDrawerOpen(true)}
+                className="p-2 -ml-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 lg:hidden flex items-center justify-center shrink-0"
+                aria-label="Open Navigation Menu"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            )}
 
             {/* Branch Switcher / Locked Branch Badge */}
             <div className="relative">
@@ -1207,8 +1235,8 @@ export const StaffLayout: React.FC = () => {
               </div>
             )}
 
-            {/* Shift Indicator (Tablet and Desktop) */}
-            <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] text-slate-700 shrink-0">
+            {/* Shift Indicator (Extra-Large screens only so header items never overlap) */}
+            <div className="hidden xl:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] text-slate-700 shrink-0">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>{t('common.clinicalShift', 'Shift')}: <strong className="text-slate-900">{t('common.liveClinicalRoster', 'Live Clinical Roster')}</strong></span>
             </div>
@@ -1323,6 +1351,46 @@ export const StaffLayout: React.FC = () => {
             </div>
           </div>
         </header>
+
+        {/* Horizontal Top Section Navigation Bar (Full-Width Workspace for Inventory Manager) */}
+        {isTopNavLayout && (
+          <nav
+            aria-label="Inventory Sections"
+            className="bg-white/95 backdrop-blur-md border-b border-slate-200/90 sticky top-16 z-20 px-3 sm:px-6 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+          >
+            <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-0.5">
+              {visibleNavGroups.flatMap((group) => group.items).map((item) => {
+                const Icon = item.icon;
+                const currentFull = location.pathname + location.search;
+                const isActive = item.path.includes('?')
+                  ? (currentFull === item.path || (location.pathname === '/staff/inventory' && item.path.endsWith('?tab=purchases') && !location.search))
+                  : (location.pathname === item.path || location.pathname.startsWith(item.path + '/'));
+                const displayLabel = item.translationKey ? t(item.translationKey, item.label) : item.label;
+
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    className={clsx(
+                      'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all',
+                      isActive
+                        ? 'bg-teal-600 !text-white shadow-sm shadow-teal-600/20'
+                        : 'text-slate-600 hover:text-teal-800 hover:bg-teal-50/80 border border-transparent hover:border-teal-200/70'
+                    )}
+                  >
+                    <Icon
+                      className={clsx(
+                        'w-3.5 h-3.5 shrink-0',
+                        isActive ? '!text-white' : 'text-teal-600/80'
+                      )}
+                    />
+                    <span>{displayLabel}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
+        )}
 
         {/* Dynamic Breadcrumbs */}
         <div className="px-3 sm:px-6 pt-3 flex items-center gap-2 text-xs text-slate-500 shrink-0 overflow-x-auto whitespace-nowrap custom-scrollbar">
