@@ -205,6 +205,10 @@ export const StaffLayout: React.FC = () => {
       if (location.pathname === '/staff/dashboard' || location.pathname === '/staff' || location.pathname === '/staff/' || location.pathname === '/staff/assets' || location.pathname === '/staff/reports') {
         navigate('/staff/inventory?tab=purchases', { replace: true });
       }
+    } else if (role === 'PHARMACIST') {
+      if (location.pathname === '/staff/dashboard' || location.pathname === '/staff' || location.pathname === '/staff/' || location.pathname === '/staff/reports') {
+        navigate('/staff/pharmacy?tab=prescriptions', { replace: true });
+      }
     } else if (role === 'PROCUREMENT_OFFICER') {
       if (location.pathname === '/staff/dashboard' || location.pathname === '/staff' || location.pathname === '/staff/') {
         navigate('/staff/inventory', { replace: true });
@@ -503,6 +507,23 @@ export const StaffLayout: React.FC = () => {
     ],
   };
 
+  // Dedicated Horizontal Top-Nav for Pharmacist (Same clean ERP pattern as Inventory Manager)
+  const pharmacistNavGroup: NavGroup = {
+    title: 'Pharmacy Operations',
+    translationKey: 'navigation.pharmacyOperations',
+    items: [
+      { label: 'Prescription Dispensing', translationKey: 'navigation.pharmacyRx', path: '/staff/pharmacy?tab=prescriptions', icon: FileText },
+      { label: 'Retail & Counter Sales', translationKey: 'navigation.pharmacySales', path: '/staff/pharmacy?tab=sales', icon: TrendingUp },
+      { label: 'Purchase Stock In', translationKey: 'navigation.pharmacyPurchases', path: '/staff/pharmacy?tab=purchases', icon: ShoppingBag },
+      { label: 'IPD Ward Issues', translationKey: 'navigation.pharmacyIpd', path: '/staff/pharmacy?tab=ipd_issue', icon: Building2 },
+      { label: 'Drug Formulary & Stock', translationKey: 'navigation.pharmacyFormulary', path: '/staff/pharmacy?tab=formulary', icon: Pill },
+      { label: 'Stock & GST Reports', translationKey: 'navigation.pharmacyReports', path: '/staff/pharmacy?tab=reports', icon: FileSpreadsheet },
+      { label: 'Alerts & Smart Reorder', translationKey: 'navigation.pharmacyAlerts', path: '/staff/pharmacy?tab=alerts', icon: AlertOctagon },
+      { label: 'Patient Returns', translationKey: 'navigation.pharmacyReturns', path: '/staff/pharmacy?tab=returns', icon: ArrowRightLeft },
+      { label: 'LASA, Crash Carts & ADR', translationKey: 'navigation.pharmacyNabh', path: '/staff/pharmacy?tab=nabh_safety', icon: ShieldAlert },
+    ],
+  };
+
   // Dedicated Navigation for Procurement & Vendor Operations
   const procurementOfficerNavGroup: NavGroup = {
     title: 'Procurement & Vendor Operations',
@@ -688,6 +709,8 @@ export const StaffLayout: React.FC = () => {
     visibleNavGroups = financeManagerNavGroups;
   } else if (role === 'INVENTORY_MANAGER') {
     visibleNavGroups = [inventoryManagerNavGroup];
+  } else if (role === 'PHARMACIST') {
+    visibleNavGroups = [pharmacistNavGroup];
   } else if (role === 'PROCUREMENT_OFFICER') {
     visibleNavGroups = [procurementOfficerNavGroup];
   } else if (role === 'INSURANCE_COORDINATOR') {
@@ -719,7 +742,7 @@ export const StaffLayout: React.FC = () => {
   }
 
   const totalAuthorizedSections = visibleNavGroups.reduce((sum, g) => sum + g.items.length, 0);
-  const isTopNavLayout = role === 'INVENTORY_MANAGER';
+  const isTopNavLayout = role === 'INVENTORY_MANAGER' || role === 'PHARMACIST';
   const isMultiBranchRole = role ? ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'INVESTMENT_MANAGER'].includes(role) : false;
   const isReadOnlySupervisory = role ? STRICT_READ_ONLY_ROLES.includes(role) : false;
   const dataScope = role ? ROLE_DATA_SCOPES[role] || 'OWN' : 'OWN';
@@ -781,13 +804,11 @@ export const StaffLayout: React.FC = () => {
                                       ? '/staff/laboratory'
                                       : role === 'RADIOLOGY_TECHNICIAN'
                                         ? '/staff/radiology'
-                                        : role === 'PHARMACIST'
-                                          ? '/staff/pharmacy'
-                                          : role === 'PROCUREMENT_OFFICER'
-                                            ? '/staff/inventory'
-                                            : role === 'RECEPTIONIST'
-                                              ? '/staff/patients'
-                                              : '/staff/dashboard'
+                                        : role === 'PROCUREMENT_OFFICER'
+                                          ? '/staff/inventory'
+                                          : role === 'RECEPTIONIST'
+                                            ? '/staff/patients'
+                                            : '/staff/dashboard'
             }
             onClick={() => setIsMobileDrawerOpen(false)}
             className="flex items-center gap-3 overflow-hidden"
@@ -1108,7 +1129,7 @@ export const StaffLayout: React.FC = () => {
           {/* Left: Brand Logo (Top-Nav Layout) or Mobile Drawer Trigger + Branch Switcher */}
           <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             {isTopNavLayout ? (
-              <Link to="/staff/inventory" className="flex items-center gap-2.5 shrink-0 mr-1">
+              <Link to={role === 'PHARMACIST' ? '/staff/pharmacy?tab=prescriptions' : '/staff/inventory?tab=purchases'} className="flex items-center gap-2.5 shrink-0 mr-1">
                 {activeHospital?.logo_url ? (
                   <img
                     src={activeHospital.logo_url}
@@ -1125,7 +1146,7 @@ export const StaffLayout: React.FC = () => {
                     {activeHospital?.name || 'Merugu HMS'}
                   </span>
                   <span className="text-[10px] uppercase font-bold tracking-wider text-teal-700 block">
-                    Inventory Suite
+                    {role === 'PHARMACIST' ? 'Pharmacy Suite' : 'Inventory Suite'}
                   </span>
                 </div>
               </Link>
@@ -1244,7 +1265,7 @@ export const StaffLayout: React.FC = () => {
 
           {/* Right: Quick Calculator (Inventory & Receptionist), Language Selector, Notifications & Clinician Profile */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            {(role === 'INVENTORY_MANAGER' || role === 'RECEPTIONIST') && (
+            {(role === 'INVENTORY_MANAGER' || role === 'PHARMACIST' || role === 'RECEPTIONIST') && (
               <QuickCalculatorWidget />
             )}
             {/* Global Language Selector */}
@@ -1352,10 +1373,10 @@ export const StaffLayout: React.FC = () => {
           </div>
         </header>
 
-        {/* Horizontal Top Section Navigation Bar (Full-Width Workspace for Inventory Manager) */}
+        {/* Horizontal Top Section Navigation Bar (Full-Width Workspace for Inventory Manager & Pharmacist) */}
         {isTopNavLayout && (
           <nav
-            aria-label="Inventory Sections"
+            aria-label={role === 'PHARMACIST' ? 'Pharmacy Sections' : 'Inventory Sections'}
             className="bg-white/95 backdrop-blur-md border-b border-slate-200/90 sticky top-16 z-20 px-3 sm:px-6 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
           >
             <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-0.5">
@@ -1363,7 +1384,11 @@ export const StaffLayout: React.FC = () => {
                 const Icon = item.icon;
                 const currentFull = location.pathname + location.search;
                 const isActive = item.path.includes('?')
-                  ? (currentFull === item.path || (location.pathname === '/staff/inventory' && item.path.endsWith('?tab=purchases') && !location.search))
+                  ? (
+                      currentFull === item.path ||
+                      (location.pathname === '/staff/inventory' && item.path.endsWith('?tab=purchases') && !location.search) ||
+                      (location.pathname === '/staff/pharmacy' && item.path.endsWith('?tab=prescriptions') && !location.search)
+                    )
                   : (location.pathname === item.path || location.pathname.startsWith(item.path + '/'));
                 const displayLabel = item.translationKey ? t(item.translationKey, item.label) : item.label;
 

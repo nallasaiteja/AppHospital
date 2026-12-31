@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Pill,
   ShoppingBag,
@@ -17,6 +18,8 @@ import {
   Calendar,
   Layers,
   Sparkles,
+  TrendingUp,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { pharmacyService } from '../../services/api';
 import { parseApiError } from '../../utils/errorHandler';
@@ -28,6 +31,10 @@ import { Select } from '../../components/common/Select';
 import { Input } from '../../components/common/Input';
 import { AlertBanner } from '../../components/common/AlertBanner';
 import { PharmacyNABHSafetyPanel } from '../../components/pharmacy/PharmacyNABHSafetyPanel';
+import { PurchaseEntryGrid } from '../../components/inventory/PurchaseEntryGrid';
+import { SalesBillEntryGrid } from '../../components/inventory/SalesBillEntryGrid';
+import { InventoryReportsHub } from '../../components/inventory/InventoryReportsHub';
+import { SmartReorderPanel } from '../../components/inventory/SmartReorderPanel';
 import { useBranch } from '../../context/BranchContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTranslation } from 'react-i18next';
@@ -95,15 +102,32 @@ interface ReturnRecord {
   created_at: string;
 }
 
+type PharmacyTab = 'prescriptions' | 'sales' | 'purchases' | 'ipd_issue' | 'formulary' | 'reports' | 'alerts' | 'returns' | 'nabh_safety';
+
 export const PharmacyPage: React.FC = () => {
   const { t } = useTranslation();
   const { currentBranch } = useBranch();
   const { role } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isReadOnlyRole = ['BRANCH_MANAGER', 'HOSPITAL_ADMIN', 'AUDITOR'].includes(role || '');
-  const [activeTab, setActiveTab] = useState<'prescriptions' | 'ipd_issue' | 'formulary' | 'returns' | 'alerts' | 'nabh_safety'>('prescriptions');
+  const isPharmacistTopNav = role === 'PHARMACIST';
+
+  const rawTab = (searchParams.get('tab') || 'prescriptions').toLowerCase();
+  const validTabs: PharmacyTab[] = ['prescriptions', 'sales', 'purchases', 'ipd_issue', 'formulary', 'reports', 'alerts', 'returns', 'nabh_safety'];
+  const activeTab: PharmacyTab = (validTabs.includes(rawTab as PharmacyTab) ? rawTab : 'prescriptions') as PharmacyTab;
+  const setActiveTab = (tab: PharmacyTab) => {
+    setSearchParams({ tab }, { replace: true });
+  };
+
   const [medicines, setMedicines] = useState<MedicineRecord[]>([]);
   const [prescriptions, setPrescriptions] = useState<PrescriptionRecord[]>([]);
   const [returnsList, setReturnsList] = useState<ReturnRecord[]>([]);
+  const [hubData, setHubData] = useState<{ stock_items: any[]; suppliers: any[]; patients: any[] }>({
+    stock_items: [],
+    suppliers: [],
+    patients: [],
+  });
+  const [erpBanner, setErpBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [alertsData, setAlertsData] = useState<{ low_stock_items: any[]; expiring_batches: any[]; expired_batches: any[] }>({
     low_stock_items: [],
     expiring_batches: [],
@@ -169,15 +193,23 @@ export const PharmacyPage: React.FC = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [medData, rxData, retData, alrtData] = await Promise.all([
+      const [medData, rxData, retData, alrtData, hubRes] = await Promise.all([
         pharmacyService.getMedicines({ branch_id: currentBranch?.id }),
         pharmacyService.getPrescriptions({ branch_id: currentBranch?.id }),
         pharmacyService.getReturns ? pharmacyService.getReturns().catch(() => []) : Promise.resolve([]),
         pharmacyService.getReorderAlerts ? pharmacyService.getReorderAlerts(currentBranch?.id).catch(() => ({ low_stock_items: [], expiring_batches: [], expired_batches: [] })) : Promise.resolve({ low_stock_items: [], expiring_batches: [], expired_batches: [] }),
+        pharmacyService.getInventoryHubSummary ? pharmacyService.getInventoryHubSummary({ branch_id: currentBranch?.id }).catch(() => null) : Promise.resolve(null),
       ]);
       setMedicines(Array.isArray(medData) ? medData : medData?.results || []);
       setPrescriptions(Array.isArray(rxData) ? rxData : rxData?.results || []);
       setReturnsList(Array.isArray(retData) ? retData : retData?.results || []);
+      if (hubRes) {
+        setHubData({
+          stock_items: Array.isArray(hubRes.stock_items) ? hubRes.stock_items : [],
+          suppliers: Array.isArray(hubRes.suppliers) ? hubRes.suppliers : [],
+          patients: Array.isArray(hubRes.patients) ? hubRes.patients : [],
+        });
+      }
       const safeAlerts = {
         low_stock_items: Array.isArray(alrtData?.low_stock_items) ? alrtData.low_stock_items : (Array.isArray(alrtData?.alerts) ? alrtData.alerts : []),
         expiring_batches: Array.isArray(alrtData?.expiring_batches) ? alrtData.expiring_batches : [],
@@ -538,34 +570,34 @@ export const PharmacyPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-cyan-50 text-cyan-600 border border-cyan-200">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-teal-50 text-teal-700 border border-teal-200">
               <Pill className="w-6 h-6" />
             </div>
             <div>
               <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                {t('pharmacy.title', 'Pharmacy & Clinical Medication Dispensing')}
+                {t('pharmacy.title', 'Pharmacy & Clinical Medication Desk')}
               </h1>
               <p className="text-xs text-slate-500">
-                {t('pharmacy.subtitle', 'FEFO-ordered stock batches, electronic prescription verification, IPD ward issues, and barcode scanning.')}
+                {t('pharmacy.subtitle', 'FEFO-ordered dispensing, retail/counter GST sales, purchase stock-in, IPD ward issues, and 22 Stock & GST reports.')}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {!isReadOnlyRole && (
             <>
               <button
                 onClick={() => setShowCatalogueModal(true)}
-                className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 flex items-center gap-2 transition shadow-sm"
+                className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-teal-600 hover:bg-teal-700 !text-white flex items-center gap-2 transition shadow-xs"
               >
-                <Plus className="w-4 h-4 text-cyan-600" />
+                <Plus className="w-4 h-4 !text-white" />
                 Add Formulary Item
               </button>
               <button
                 onClick={() => setShowReturnModal(true)}
-                className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 flex items-center gap-2 transition shadow-sm"
+                className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-white hover:bg-teal-50 text-slate-700 border border-slate-200 flex items-center gap-2 transition shadow-xs"
               >
                 <RotateCcw className="w-4 h-4 text-amber-600" />
                 Patient Return
@@ -574,13 +606,21 @@ export const PharmacyPage: React.FC = () => {
           )}
           <button
             onClick={fetchData}
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 transition shadow-sm"
+            className="p-2 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition shadow-xs"
             title="Refresh Data"
           >
             <RefreshCw className="w-4 h-4" />
           </button>
         </div>
       </div>
+
+      {erpBanner && (
+        <AlertBanner
+          type={erpBanner.type}
+          message={erpBanner.message}
+          onClose={() => setErpBanner(null)}
+        />
+      )}
 
       {/* Barcode Quick Scan Radar */}
       <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
@@ -670,82 +710,147 @@ export const PharmacyPage: React.FC = () => {
         />
       </div>
 
-      {/* Tabs */}
+      {/* Inner Tabs (Hidden for Pharmacist because all 9 sections are in the Horizontal Top Bar) */}
+      {!isPharmacistTopNav && (
       <div className="flex border-b border-slate-200 gap-2 overflow-x-auto pb-1">
         <button
           onClick={() => setActiveTab('prescriptions')}
-          className={`px-4 py-2.5 text-xs font-semibold transition flex items-center gap-2 rounded-xl ${
+          className={`px-3.5 py-2 text-xs font-semibold transition flex items-center gap-1.5 rounded-xl whitespace-nowrap ${
             activeTab === 'prescriptions'
-              ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              ? 'bg-teal-600 !text-white shadow-xs'
+              : 'text-slate-600 hover:text-teal-800 hover:bg-teal-50'
           }`}
         >
-          <FileText className="w-4 h-4" />
+          <FileText className="w-3.5 h-3.5" />
           {t('pharmacy.prescriptionQueue', 'Prescription Dispensing')} ({prescriptions.filter((p) => !p.is_dispensed).length})
         </button>
         <button
-          onClick={() => setActiveTab('ipd_issue')}
-          className={`px-4 py-2.5 text-xs font-semibold transition flex items-center gap-2 rounded-xl ${
-            activeTab === 'ipd_issue'
-              ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+          onClick={() => setActiveTab('sales')}
+          className={`px-3.5 py-2 text-xs font-semibold transition flex items-center gap-1.5 rounded-xl whitespace-nowrap ${
+            activeTab === 'sales'
+              ? 'bg-teal-600 !text-white shadow-xs'
+              : 'text-slate-600 hover:text-teal-800 hover:bg-teal-50'
           }`}
         >
-          <Hospital className="w-4 h-4" />
-          IPD Ward Medication Issues
+          <TrendingUp className="w-3.5 h-3.5" />
+          Retail &amp; Counter Sales
+        </button>
+        <button
+          onClick={() => setActiveTab('purchases')}
+          className={`px-3.5 py-2 text-xs font-semibold transition flex items-center gap-1.5 rounded-xl whitespace-nowrap ${
+            activeTab === 'purchases'
+              ? 'bg-teal-600 !text-white shadow-xs'
+              : 'text-slate-600 hover:text-teal-800 hover:bg-teal-50'
+          }`}
+        >
+          <ShoppingBag className="w-3.5 h-3.5" />
+          Purchase Stock In
+        </button>
+        <button
+          onClick={() => setActiveTab('ipd_issue')}
+          className={`px-3.5 py-2 text-xs font-semibold transition flex items-center gap-1.5 rounded-xl whitespace-nowrap ${
+            activeTab === 'ipd_issue'
+              ? 'bg-teal-600 !text-white shadow-xs'
+              : 'text-slate-600 hover:text-teal-800 hover:bg-teal-50'
+          }`}
+        >
+          <Hospital className="w-3.5 h-3.5" />
+          IPD Ward Issues
         </button>
         <button
           onClick={() => setActiveTab('formulary')}
-          className={`px-4 py-2.5 text-xs font-semibold transition flex items-center gap-2 rounded-xl ${
+          className={`px-3.5 py-2 text-xs font-semibold transition flex items-center gap-1.5 rounded-xl whitespace-nowrap ${
             activeTab === 'formulary'
-              ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              ? 'bg-teal-600 !text-white shadow-xs'
+              : 'text-slate-600 hover:text-teal-800 hover:bg-teal-50'
           }`}
         >
-          <Pill className="w-4 h-4" />
-          {t('pharmacy.medicineStock', 'Drug Formulary & Catalogue')} ({medicines.length})
+          <Pill className="w-3.5 h-3.5" />
+          {t('pharmacy.medicineStock', 'Drug Formulary')} ({medicines.length})
         </button>
         <button
-          onClick={() => setActiveTab('returns')}
-          className={`px-4 py-2.5 text-xs font-semibold transition flex items-center gap-2 rounded-xl ${
-            activeTab === 'returns'
-              ? 'bg-cyan-50 text-cyan-800 border border-cyan-200 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+          onClick={() => setActiveTab('reports')}
+          className={`px-3.5 py-2 text-xs font-semibold transition flex items-center gap-1.5 rounded-xl whitespace-nowrap ${
+            activeTab === 'reports'
+              ? 'bg-teal-600 !text-white shadow-xs'
+              : 'text-slate-600 hover:text-teal-800 hover:bg-teal-50'
           }`}
         >
-          <RotateCcw className="w-4 h-4" />
-          Patient Returns & Quarantine ({returnsList.length})
+          <FileSpreadsheet className="w-3.5 h-3.5" />
+          Stock &amp; GST Reports
         </button>
         <button
           onClick={() => setActiveTab('alerts')}
-          className={`px-4 py-2.5 text-xs font-semibold transition flex items-center gap-2 rounded-xl ${
+          className={`px-3.5 py-2 text-xs font-semibold transition flex items-center gap-1.5 rounded-xl whitespace-nowrap ${
             activeTab === 'alerts'
-              ? 'bg-rose-50 text-rose-800 border border-rose-200 shadow-sm'
+              ? 'bg-rose-600 !text-white shadow-xs'
               : 'text-slate-600 hover:text-rose-700 hover:bg-rose-50'
           }`}
         >
-          <ShieldAlert className="w-4 h-4 text-rose-600" />
-          Stock & Expiry Alerts ({(alertsData?.low_stock_items?.length || 0) + (alertsData?.expiring_batches?.length || 0)})
+          <ShieldAlert className="w-3.5 h-3.5" />
+          Alerts &amp; Smart Reorder ({(alertsData?.low_stock_items?.length || 0) + (alertsData?.expiring_batches?.length || 0)})
+        </button>
+        <button
+          onClick={() => setActiveTab('returns')}
+          className={`px-3.5 py-2 text-xs font-semibold transition flex items-center gap-1.5 rounded-xl whitespace-nowrap ${
+            activeTab === 'returns'
+              ? 'bg-teal-600 !text-white shadow-xs'
+              : 'text-slate-600 hover:text-teal-800 hover:bg-teal-50'
+          }`}
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          Patient Returns ({returnsList.length})
         </button>
         <button
           onClick={() => setActiveTab('nabh_safety')}
-          className={`px-4 py-2.5 text-xs font-semibold transition flex items-center gap-2 rounded-xl ${
+          className={`px-3.5 py-2 text-xs font-semibold transition flex items-center gap-1.5 rounded-xl whitespace-nowrap ${
             activeTab === 'nabh_safety'
-              ? 'bg-amber-50 text-amber-800 border border-amber-200 shadow-sm'
+              ? 'bg-amber-600 !text-white shadow-xs'
               : 'text-slate-600 hover:text-amber-700 hover:bg-amber-50'
           }`}
         >
-          <ShieldAlert className="w-4 h-4 text-amber-600" />
-          LASA, Crash Carts & ADR
+          <ShieldAlert className="w-3.5 h-3.5" />
+          LASA, Crash Carts &amp; ADR
         </button>
       </div>
+      )}
 
       {/* Tab Panels */}
+      {activeTab === 'sales' && (
+        <SalesBillEntryGrid
+          stockItems={hubData.stock_items}
+          patients={hubData.patients}
+          branchId={currentBranch?.id}
+          onSuccess={(msg) => {
+            setErpBanner({ type: 'success', message: msg });
+            fetchData();
+          }}
+          onError={(msg) => setErpBanner({ type: 'error', message: msg })}
+        />
+      )}
+
+      {activeTab === 'purchases' && (
+        <PurchaseEntryGrid
+          stockItems={hubData.stock_items}
+          suppliers={hubData.suppliers}
+          branchId={currentBranch?.id}
+          onSuccess={(msg) => {
+            setErpBanner({ type: 'success', message: msg });
+            fetchData();
+          }}
+          onError={(msg) => setErpBanner({ type: 'error', message: msg })}
+        />
+      )}
+
+      {activeTab === 'reports' && (
+        <InventoryReportsHub branchId={currentBranch?.id} />
+      )}
+
       {activeTab === 'nabh_safety' && (
         <PharmacyNABHSafetyPanel medicines={medicines} onRefreshMedicines={fetchData} />
       )}
       {activeTab === 'prescriptions' && (
-        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
           <DataTable
             data={prescriptions}
             columns={rxColumns}
@@ -758,19 +863,19 @@ export const PharmacyPage: React.FC = () => {
       )}
 
       {activeTab === 'ipd_issue' && (
-        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 space-y-6">
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-6 shadow-xs">
           <div className="max-w-2xl">
-            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <Hospital className="w-5 h-5 text-cyan-400" />
+            <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <Hospital className="w-5 h-5 text-teal-600" />
               Inpatient (IPD) Ward Medication Issue
             </h3>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               Issue verified medication stock directly to inpatient wards and emergency bays.
             </p>
           </div>
 
-          <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-300 flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400" />
+          <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 shrink-0 text-amber-600" />
             <span>
               <strong>Clinical Accountability Notice:</strong> Issuing medicine from pharmacy stock deducts inventory and posts to the inpatient billing record. Medication is marked as <em>Administered</em> only after the ward nurse records MAR execution.
             </span>
@@ -866,14 +971,14 @@ export const PharmacyPage: React.FC = () => {
               />
             </div>
 
-            <div className="md:col-span-2 flex justify-end gap-3 pt-4 border-t border-slate-800">
+            <div className="md:col-span-2 flex justify-end gap-3 pt-4 border-t border-slate-200">
               <button
                 type="submit"
                 disabled={submittingIpd}
-                className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition flex items-center gap-2"
+                className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 !text-white font-bold text-xs transition flex items-center gap-2 shadow-xs"
               >
-                {submittingIpd ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Hospital className="w-4 h-4" />}
-                Confirm IPD Stock Issue & Sync Charges
+                {submittingIpd ? <RefreshCw className="w-4 h-4 animate-spin !text-white" /> : <Hospital className="w-4 h-4 !text-white" />}
+                Confirm IPD Stock Issue &amp; Sync Charges
               </button>
             </div>
           </form>
@@ -881,7 +986,7 @@ export const PharmacyPage: React.FC = () => {
       )}
 
       {activeTab === 'formulary' && (
-        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
           <DataTable
             data={medicines}
             columns={medicineColumns}
@@ -894,55 +999,55 @@ export const PharmacyPage: React.FC = () => {
       )}
 
       {activeTab === 'returns' && (
-        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 space-y-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-xs">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <RotateCcw className="w-4 h-4 text-amber-400" />
-                Medication Returns & Inspection Quarantine
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 text-amber-600" />
+                Medication Returns &amp; Inspection Quarantine
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500">
                 Only items passing strict clinical inspection are restocked. Damaged or opened stock is quarantined or safely destroyed.
               </p>
             </div>
             <button
               onClick={() => setShowReturnModal(true)}
-              className="px-3.5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 hover:bg-cyan-400 transition"
+              className="px-3.5 py-2 rounded-xl bg-teal-600 !text-white font-bold text-xs flex items-center gap-1.5 hover:bg-teal-700 transition shadow-xs"
             >
-              <Plus className="w-4 h-4" /> Record New Return
+              <Plus className="w-4 h-4 !text-white" /> Record New Return
             </button>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead className="bg-slate-950/80 text-slate-400 border-b border-slate-800 font-mono">
+            <table className="w-full text-left text-xs text-slate-700">
+              <thead className="bg-slate-50 text-slate-600 border-y border-slate-200 font-semibold">
                 <tr>
                   <th className="p-3">Return #</th>
                   <th className="p-3">Patient</th>
-                  <th className="p-3">Medicine & Batch</th>
+                  <th className="p-3">Medicine &amp; Batch</th>
                   <th className="p-3">Qty</th>
                   <th className="p-3">Reason</th>
                   <th className="p-3">Clinical Disposition</th>
                   <th className="p-3">Date</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800">
+              <tbody className="divide-y divide-slate-100">
                 {returnsList.length > 0 ? (
                   returnsList.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-800/40">
-                      <td className="p-3 font-mono text-cyan-400 font-semibold">{r.return_number || `RET-${r.id.substring(0, 6)}`}</td>
-                      <td className="p-3 font-medium text-white">{r.patient_name || 'Walk-in Patient'}</td>
+                    <tr key={r.id} className="hover:bg-teal-50/30">
+                      <td className="p-3 font-mono text-teal-700 font-semibold">{r.return_number || `RET-${r.id.substring(0, 6)}`}</td>
+                      <td className="p-3 font-medium text-slate-900">{r.patient_name || 'Walk-in Patient'}</td>
                       <td className="p-3">
-                        {r.medicine_name} <span className="font-mono text-slate-500 text-[10px]">({r.batch_number})</span>
+                        {r.medicine_name} <span className="font-mono text-slate-400 text-[10px]">({r.batch_number})</span>
                       </td>
-                      <td className="p-3 font-mono font-bold text-white">{r.quantity}</td>
-                      <td className="p-3 text-slate-400">{r.reason}</td>
+                      <td className="p-3 font-mono font-bold text-slate-900">{r.quantity}</td>
+                      <td className="p-3 text-slate-600">{r.reason}</td>
                       <td className="p-3">
                         <Badge variant={r.disposition === 'RESTOCK' ? 'success' : 'danger'}>
                           {r.disposition === 'RESTOCK' ? 'Restocked to Inventory' : 'Quarantined / Destroyed'}
                         </Badge>
                       </td>
-                      <td className="p-3 font-mono text-slate-400">{r.created_at?.split('T')[0] || 'Today'}</td>
+                      <td className="p-3 font-mono text-slate-500">{r.created_at?.split('T')[0] || 'Today'}</td>
                     </tr>
                   ))
                 ) : (
@@ -959,84 +1064,92 @@ export const PharmacyPage: React.FC = () => {
       )}
 
       {activeTab === 'alerts' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Low Stock Alerts */}
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 space-y-4">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-400" />
-              Low Stock & Reorder Threshold Alerts ({alertsData?.low_stock_items?.length || 0})
-            </h3>
-            <div className="space-y-3">
-              {(alertsData?.low_stock_items?.length || 0) > 0 ? (
-                (alertsData?.low_stock_items || []).map((item: any, idx: number) => (
+        <div className="space-y-5">
+          {/* Smart Auto-Reorder List (Min Stock + Sales Velocity Basis) */}
+          <SmartReorderPanel
+            onRestockItem={() => setActiveTab('purchases')}
+            onPOGenerated={() => fetchData()}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Low Stock Alerts */}
+            <div className="bg-white border border-amber-200 rounded-2xl p-6 space-y-4 shadow-xs">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600" />
+                Low Stock &amp; Reorder Threshold Alerts ({alertsData?.low_stock_items?.length || 0})
+              </h3>
+              <div className="space-y-3">
+                {(alertsData?.low_stock_items?.length || 0) > 0 ? (
+                  (alertsData?.low_stock_items || []).map((item: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200 flex items-center justify-between"
+                    >
+                      <div>
+                        <div className="text-slate-900 font-bold text-sm">{item.name}</div>
+                        <div className="text-[11px] font-mono text-slate-500">
+                          Code: {item.code} • Min Level: {item.min_stock_level}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-rose-700 font-mono font-bold text-sm">
+                          {item.current_stock} {item.unit || 'units'}
+                        </div>
+                        <span className="text-[10px] text-amber-700 font-semibold">Reorder Urgently</span>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="p-6 text-center text-emerald-700 font-semibold text-xs">
+                    All active items are safely above minimum thresholds.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Expiry Alerts */}
+            <div className="bg-white border border-rose-200 rounded-2xl p-6 space-y-4 shadow-xs">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-rose-600" />
+                Expiry Radar: Approaching &amp; Expired Batches ({(alertsData?.expiring_batches?.length || 0) + (alertsData?.expired_batches?.length || 0)})
+              </h3>
+              <div className="space-y-3">
+                {(alertsData?.expired_batches || []).map((batch: any, idx: number) => (
                   <div
-                    key={idx}
-                    className="p-3.5 rounded-xl bg-slate-950/80 border border-amber-500/30 flex items-center justify-between"
+                    key={`exp-${idx}`}
+                    className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between"
                   >
                     <div>
-                      <div className="text-white font-bold text-sm">{item.name}</div>
-                      <div className="text-[11px] font-mono text-slate-400">
-                        Code: {item.code} • Min Level: {item.min_stock_level}
+                      <div className="text-slate-900 font-bold text-sm">{batch.medicine_name}</div>
+                      <div className="text-[11px] font-mono text-rose-700">
+                        Batch: {batch.batch_number} • Expired: {batch.expiry_date}
                       </div>
                     </div>
-                    <div className="text-right">
-                      <div className="text-rose-400 font-mono font-bold text-sm">
-                        {item.current_stock} {item.unit || 'units'}
+                    <Badge variant="danger">BLOCKED FROM DISPENSING</Badge>
+                  </div>
+                ))}
+
+                {(alertsData?.expiring_batches || []).map((batch: any, idx: number) => (
+                  <div
+                    key={`warn-${idx}`}
+                    className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between"
+                  >
+                    <div>
+                      <div className="text-slate-900 font-bold text-sm">{batch.medicine_name}</div>
+                      <div className="text-[11px] font-mono text-amber-800">
+                        Batch: {batch.batch_number} • Expiring: {batch.expiry_date}
                       </div>
-                      <span className="text-[10px] text-amber-400 font-medium">Reorder Urgently</span>
                     </div>
+                    <Badge variant="warning">Expiring in &lt;60 Days</Badge>
                   </div>
-                ))
-              ) : (
-                <div className="p-6 text-center text-slate-500 text-xs">
-                  All active items are safely above minimum thresholds.
-                </div>
-              )}
-            </div>
-          </div>
+                ))}
 
-          {/* Expiry Alerts */}
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 space-y-4">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-rose-400" />
-              Expiry Radar: Approaching & Expired Batches ({(alertsData?.expiring_batches?.length || 0) + (alertsData?.expired_batches?.length || 0)})
-            </h3>
-            <div className="space-y-3">
-              {(alertsData?.expired_batches || []).map((batch: any, idx: number) => (
-                <div
-                  key={`exp-${idx}`}
-                  className="p-3.5 rounded-xl bg-rose-950/40 border border-rose-600/50 flex items-center justify-between"
-                >
-                  <div>
-                    <div className="text-white font-bold text-sm">{batch.medicine_name}</div>
-                    <div className="text-[11px] font-mono text-rose-300">
-                      Batch: {batch.batch_number} • Expired: {batch.expiry_date}
-                    </div>
+                {(alertsData?.expiring_batches?.length || 0) === 0 && (alertsData?.expired_batches?.length || 0) === 0 && (
+                  <div className="p-6 text-center text-emerald-700 font-semibold text-xs">
+                    No stock batches approaching expiration.
                   </div>
-                  <Badge variant="danger">BLOCKED FROM DISPENSING</Badge>
-                </div>
-              ))}
-
-              {(alertsData?.expiring_batches || []).map((batch: any, idx: number) => (
-                <div
-                  key={`warn-${idx}`}
-                  className="p-3.5 rounded-xl bg-amber-950/30 border border-amber-600/40 flex items-center justify-between"
-                >
-                  <div>
-                    <div className="text-white font-bold text-sm">{batch.medicine_name}</div>
-                    <div className="text-[11px] font-mono text-amber-300">
-                      Batch: {batch.batch_number} • Expiring: {batch.expiry_date}
-                    </div>
-                  </div>
-                  <Badge variant="warning">Expiring in &lt;60 Days</Badge>
-                </div>
-              ))}
-
-              {(alertsData?.expiring_batches?.length || 0) === 0 && (alertsData?.expired_batches?.length || 0) === 0 && (
-                <div className="p-6 text-center text-slate-500 text-xs">
-                  No stock batches approaching expiration.
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
