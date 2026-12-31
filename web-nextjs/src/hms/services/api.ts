@@ -1384,6 +1384,10 @@ export const pharmacyService = {
     api.post('/pharmacy/inventory-hub/batch-sale/', data).then(r => r.data),
   getInventoryERPReport: (reportKey: string, params?: { date_from?: string; date_to?: string; branch_id?: string }) =>
     api.get(`/pharmacy/inventory-hub/reports/${reportKey}/`, { params }).then(r => r.data),
+  getSmartReorder: (params?: { mode?: 'combined' | 'min_stock' | 'sale_basis'; lookback_days?: number; cover_days?: number; branch_id?: string }) =>
+    api.get('/pharmacy/inventory-hub/smart-reorder/', { params }).then(r => r.data),
+  createSmartReorderPOs: (data: { items: Array<{ medicine_id: string; supplier_id?: string | null; quantity: number; unit_cost: string | number }>; default_supplier_id?: string; branch_id?: string }) =>
+    api.post('/pharmacy/inventory-hub/smart-reorder/', data).then(r => r.data),
 };
 
 export const procurementService = pharmacyService;

@@ -23,6 +23,7 @@ import { InventoryAnalytics2D3D } from './InventoryAnalytics2D3D';
 import { PurchaseEntryGrid } from './PurchaseEntryGrid';
 import { SalesBillEntryGrid } from './SalesBillEntryGrid';
 import { InventoryReportsHub } from './InventoryReportsHub';
+import { SmartReorderPanel } from './SmartReorderPanel';
 
 type SimpleTab = 'purchases' | 'sales' | 'requests' | 'reports' | 'history' | 'stock' | 'alerts' | 'returns' | 'analytics';
 
@@ -1053,6 +1054,12 @@ export const SimpleInventoryDesk: React.FC = () => {
       {/* ============================================================ */}
       {activeTab === 'alerts' && (
         <div className="space-y-5">
+          {/* Smart Auto-Reorder List (Min Stock + Sales Velocity Basis) */}
+          <SmartReorderPanel
+            onRestockItem={(medicineId, unitCost) => handleRestockItem(medicineId, unitCost !== undefined ? String(unitCost) : undefined)}
+            onPOGenerated={() => fetchHub()}
+          />
+
           {/* Expired Batches */}
           <div className="bg-white rounded-2xl border border-rose-200 shadow-xs overflow-hidden">
             <div className="p-4 bg-rose-50 border-b border-rose-200 flex items-center justify-between">
