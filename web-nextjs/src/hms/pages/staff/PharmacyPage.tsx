@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Pill,
@@ -142,16 +142,125 @@ export const PharmacyPage: React.FC = () => {
   const [barcodeSearching, setBarcodeSearching] = useState(false);
   const [barcodeError, setBarcodeError] = useState<string | null>(null);
 
-  // Dispense modal
+  // Inline Multi-Item Dispense Panel state (opens inside Prescriptions tab — no popup modal)
+  interface DispenseLineState {
+    rxItemId: string;
+    medicineId?: string;
+    medicineName: string;
+    genericName: string;
+    dosage: string;
+    frequency: string;
+    durationDays: number;
+    prescribedQty: number;
+    selected: boolean;
+    batchId: string;
+    quantity: number;
+  }
   const [showDispenseModal, setShowDispenseModal] = useState(false);
   const [selectedRx, setSelectedRx] = useState<PrescriptionRecord | null>(null);
-  const [selectedItemIndex, setSelectedItemIndex] = useState(0);
-  const [selectedBatchId, setSelectedBatchId] = useState('');
-  const [dispenseQty, setDispenseQty] = useState(1);
+  const [dispenseLines, setDispenseLines] = useState<DispenseLineState[]>([]);
   const [dispenseNotes, setDispenseNotes] = useState('');
   const [dispenseError, setDispenseError] = useState<string | null>(null);
   const [dispenseSuccess, setDispenseSuccess] = useState<string | null>(null);
   const [submittingDispense, setSubmittingDispense] = useState(false);
+  const dispensePanelRef = useRef<HTMLFormElement | null>(null);
+
+  // Strict Clinical Safety Helper: returns ONLY unexpired, in-stock (>0) batches for the
+  // exact prescribed brand OR same-generic/salt equivalent (different company brand), FEFO sorted.
+  const getMatchingBatchesForRxItem = (item: { medicine?: string; medicine_name: string; generic_name?: string }) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const norm = (s?: string) => (s || '').trim().toLowerCase();
+    const rxMedName = norm(item.medicine_name);
+    const exactMed = medicines.find(
+      (m) =>
+        (item.medicine && m.id === item.medicine) ||
+        norm(m.brand_name) === rxMedName ||
+        (rxMedName && norm(m.brand_name).includes(rxMedName.split('/')[0].trim()))
+    );
+    const targetGeneric = norm(item.generic_name) || norm(exactMed?.generic_name);
+
+    const options: Array<{
+      batchId: string;
+      medicineId: string;
+      brandName: string;
+      genericName: string;
+      batchNumber: string;
+      expiryDate: string;
+      availableQty: number;
+      unitPrice: number;
+      matchType: 'EXACT' | 'SAME_SALT';
+    }> = [];
+
+    medicines.forEach((m) => {
+      const isExact = Boolean(
+        (item.medicine && m.id === item.medicine) ||
+        norm(m.brand_name) === rxMedName ||
+        (exactMed && m.id === exactMed.id)
+      );
+      const isSameSalt = Boolean(
+        !isExact &&
+        targetGeneric &&
+        targetGeneric.length >= 3 &&
+        norm(m.generic_name) === targetGeneric
+      );
+      if (!isExact && !isSameSalt) return;
+
+      (m.batches || []).forEach((b) => {
+        const expDate = new Date(b.expiry_date);
+        const isExpired = Boolean(b.is_expired) || (!isNaN(expDate.getTime()) && expDate < today);
+        if (isExpired || (b.quantity_in_stock || 0) <= 0) return;
+        options.push({
+          batchId: b.id,
+          medicineId: m.id,
+          brandName: m.brand_name,
+          genericName: m.generic_name,
+          batchNumber: b.batch_number,
+          expiryDate: b.expiry_date,
+          availableQty: b.quantity_in_stock,
+          unitPrice: Number(b.unit_selling_price || m.selling_price || 0),
+          matchType: isExact ? 'EXACT' : 'SAME_SALT',
+        });
+      });
+    });
+
+    // Exact brand first, then Same-Salt alternate brands, each sorted FEFO (earliest expiry first)
+    options.sort((a, b) => {
+      if (a.matchType !== b.matchType) return a.matchType === 'EXACT' ? -1 : 1;
+      return a.expiryDate.localeCompare(b.expiryDate);
+    });
+    return options;
+  };
+
+  const openInlineDispense = (rx: PrescriptionRecord) => {
+    setSelectedRx(rx);
+    setDispenseError(null);
+    setDispenseSuccess(null);
+    setDispenseNotes('');
+    const lines: DispenseLineState[] = (rx.items || []).map((item, idx) => {
+      const remaining = Math.max(1, (item.total_quantity || 1) - (item.dispensed_quantity || 0));
+      const matching = getMatchingBatchesForRxItem(item);
+      const best = matching[0];
+      return {
+        rxItemId: item.id || String(idx),
+        medicineId: best?.medicineId || item.medicine,
+        medicineName: item.medicine_name,
+        genericName: item.generic_name || '',
+        dosage: item.dosage || '',
+        frequency: item.frequency || '',
+        durationDays: item.duration_days || 1,
+        prescribedQty: remaining,
+        selected: Boolean(best),
+        batchId: best?.batchId || '',
+        quantity: best ? Math.min(remaining, best.availableQty) : remaining,
+      };
+    });
+    setDispenseLines(lines);
+    setShowDispenseModal(true);
+    setTimeout(() => {
+      dispensePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
 
   // IPD Issue state
   const [ipdAdmissionId, setIpdAdmissionId] = useState('');
@@ -244,37 +353,45 @@ export const PharmacyPage: React.FC = () => {
     }
   };
 
-  // Prescription Dispensing Submission
+  // Multi-Item Prescription Dispensing Submission (Atomically dispenses all selected prescribed items in 1 click)
   const handleDispense = async (e: React.FormEvent) => {
     e.preventDefault();
     setDispenseError(null);
     setDispenseSuccess(null);
-    if (!selectedBatchId) {
-      setDispenseError('Please select a valid, unexpired stock batch.');
+
+    const chosen = dispenseLines.filter((l) => l.selected);
+    if (chosen.length === 0) {
+      setDispenseError('Select at least one prescribed item with an available matching batch to dispense.');
       return;
     }
+    const missingBatch = chosen.find((l) => !l.batchId || l.quantity <= 0);
+    if (missingBatch) {
+      setDispenseError(`Please select a valid unexpired stock batch and quantity > 0 for "${missingBatch.medicineName}".`);
+      return;
+    }
+
     setSubmittingDispense(true);
     try {
-      const currentItem = selectedRx?.items[selectedItemIndex];
       await pharmacyService.dispenseMedication({
         patient_id: selectedRx?.patient_id,
         prescription_id: selectedRx?.id,
-        items: [
-          {
-            batch_id: selectedBatchId,
-            medicine_id: currentItem?.medicine,
-            quantity: dispenseQty,
-          },
-        ],
-        notes: dispenseNotes || `Dispensed via Pharmacy Workstation for Rx ${selectedRx?.prescription_number}`,
+        items: chosen.map((l) => ({
+          batch_id: l.batchId,
+          medicine_id: l.medicineId,
+          quantity: l.quantity,
+        })),
+        notes: dispenseNotes || `Dispensed ${chosen.length} item(s) via Pharmacy Workstation for Rx ${selectedRx?.prescription_number}`,
       });
-      setDispenseSuccess('Medication dispensed successfully! Stock deducted atomically and patient invoice synchronized.');
+      setDispenseSuccess(
+        `Dispensed ${chosen.length} prescribed item(s) for ${selectedRx?.patient_name}! Stock deducted atomically and patient invoice synchronized.`
+      );
       setTimeout(() => {
         setShowDispenseModal(false);
         setSelectedRx(null);
+        setDispenseLines([]);
         setDispenseSuccess(null);
         fetchData();
-      }, 1400);
+      }, 1200);
     } catch (err: any) {
       setDispenseError(parseApiError(err).message);
     } finally {
@@ -468,22 +585,22 @@ export const PharmacyPage: React.FC = () => {
     {
       key: 'prescription_number',
       header: 'Rx Code',
-      render: (p) => <span className="font-mono text-cyan-400 font-bold">{p.prescription_number}</span>,
+      render: (p) => <span className="font-mono text-teal-700 font-bold">{p.prescription_number}</span>,
     },
     {
       key: 'patient_name',
       header: 'Patient Details',
       render: (p) => (
         <div>
-          <div className="font-semibold text-white">{p.patient_name}</div>
-          <div className="text-[11px] text-slate-400 font-mono">MRN: {p.patient_mrn}</div>
+          <div className="font-semibold text-slate-900">{p.patient_name}</div>
+          <div className="text-[11px] text-slate-500 font-mono">MRN: {p.patient_mrn}</div>
         </div>
       ),
     },
     {
       key: 'doctor_name',
       header: 'Prescribing Doctor',
-      render: (p) => <span className="text-slate-200 text-xs font-medium">Dr. {p.doctor_name}</span>,
+      render: (p) => <span className="text-slate-700 text-xs font-medium">Dr. {p.doctor_name}</span>,
     },
     {
       key: 'items',
@@ -491,9 +608,9 @@ export const PharmacyPage: React.FC = () => {
       render: (p) => (
         <div className="space-y-1">
           {p.items?.map((item, idx) => (
-            <div key={idx} className="text-xs text-slate-300">
-              <span className="font-semibold text-white">{item.medicine_name}</span> — {item.dosage} ({item.frequency}) × {item.duration_days}d
-              <span className="ml-2 font-mono text-cyan-400 font-bold">Qty: {item.total_quantity}</span>
+            <div key={idx} className="text-xs text-slate-600">
+              <span className="font-semibold text-slate-900">{item.medicine_name}</span> — {item.dosage} ({item.frequency}) × {item.duration_days}d
+              <span className="ml-2 font-mono text-teal-700 font-bold">Qty: {item.total_quantity}</span>
             </div>
           ))}
         </div>
@@ -516,39 +633,18 @@ export const PharmacyPage: React.FC = () => {
         <div>
           {!p.is_dispensed ? (
             isReadOnlyRole ? (
-              <span className="text-xs text-amber-400 font-medium">Pending Dispensing</span>
+              <span className="text-xs text-amber-600 font-medium">Pending Dispensing</span>
             ) : (
               <button
-                onClick={() => {
-                  setSelectedRx(p);
-                  setSelectedItemIndex(0);
-                  setDispenseError(null);
-                  setDispenseSuccess(null);
-                  // Attempt to pick first valid batch for the first medicine
-                  const firstItem = p.items?.[0];
-                  const matchedMed = medicines.find(
-                    (m) =>
-                      m.id === firstItem?.medicine ||
-                      m.brand_name.toLowerCase() === firstItem?.medicine_name?.toLowerCase()
-                  );
-                  if (matchedMed && matchedMed.batches?.length > 0) {
-                    // pick first non-expired batch
-                    const validBatch = matchedMed.batches.find((b) => !b.is_expired);
-                    if (validBatch) setSelectedBatchId(validBatch.id);
-                  } else {
-                    setSelectedBatchId('');
-                  }
-                  setDispenseQty(firstItem?.total_quantity || 1);
-                  setShowDispenseModal(true);
-                }}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-cyan-500 text-slate-950 hover:bg-cyan-400 transition flex items-center gap-1.5 shadow-sm"
+                onClick={() => openInlineDispense(p)}
+                className="px-3 py-1.5 text-xs font-bold rounded-xl bg-teal-600 !text-white hover:bg-teal-700 transition inline-flex items-center gap-1.5 shadow-xs"
               >
-                <Pill className="w-3.5 h-3.5" />
-                Dispense Rx
+                <Pill className="w-3.5 h-3.5 !text-white" />
+                {selectedRx?.id === p.id && showDispenseModal ? 'Dispensing...' : 'Dispense Rx'}
               </button>
             )
           ) : (
-            <span className="text-xs text-emerald-400 font-mono flex items-center gap-1">
+            <span className="text-xs text-emerald-700 font-mono font-semibold inline-flex items-center gap-1">
               <CheckCircle className="w-3.5 h-3.5" /> Completed
             </span>
           )}
@@ -586,30 +682,13 @@ export const PharmacyPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2.5">
-          {!isReadOnlyRole && (
-            <>
-              <button
-                onClick={() => setShowCatalogueModal(true)}
-                className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-teal-600 hover:bg-teal-700 !text-white flex items-center gap-2 transition shadow-xs"
-              >
-                <Plus className="w-4 h-4 !text-white" />
-                Add Formulary Item
-              </button>
-              <button
-                onClick={() => setShowReturnModal(true)}
-                className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-white hover:bg-teal-50 text-slate-700 border border-slate-200 flex items-center gap-2 transition shadow-xs"
-              >
-                <RotateCcw className="w-4 h-4 text-amber-600" />
-                Patient Return
-              </button>
-            </>
-          )}
           <button
             onClick={fetchData}
-            className="p-2 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition shadow-xs"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold transition shadow-xs"
             title="Refresh Data"
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw className="w-3.5 h-3.5" />
+            Refresh
           </button>
         </div>
       </div>
@@ -622,11 +701,12 @@ export const PharmacyPage: React.FC = () => {
         />
       )}
 
-      {/* Barcode Quick Scan Radar */}
-      <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+      {/* Barcode Quick Scan Radar (Shown only on Prescriptions, IPD Issues & Formulary tabs) */}
+      {(activeTab === 'prescriptions' || activeTab === 'ipd_issue' || activeTab === 'formulary') && (
+      <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs">
         <form onSubmit={handleBarcodeScan} className="flex flex-col md:flex-row items-center gap-3">
-          <div className="flex items-center gap-2 text-cyan-700 font-semibold text-xs whitespace-nowrap">
-            <Barcode className="w-5 h-5 text-cyan-600 animate-pulse" />
+          <div className="flex items-center gap-2 text-teal-700 font-semibold text-xs whitespace-nowrap">
+            <Barcode className="w-5 h-5 text-teal-600" />
             <span>Barcode Scanner / Item Lookup:</span>
           </div>
           <div className="flex-1 w-full relative">
@@ -635,15 +715,15 @@ export const PharmacyPage: React.FC = () => {
               placeholder="Scan or type Item Code / Batch Barcode (e.g. MED-001 or BATCH-MED001-01)..."
               value={barcodeQuery}
               onChange={(e) => setBarcodeQuery(e.target.value)}
-              className="w-full bg-white border border-slate-300 rounded-xl px-4 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-500/15 font-mono"
+              className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 font-mono"
             />
           </div>
           <button
             type="submit"
             disabled={barcodeSearching}
-            className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs transition flex items-center gap-1.5 whitespace-nowrap shadow-sm"
+            className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 !text-white font-semibold text-xs transition flex items-center gap-1.5 whitespace-nowrap shadow-xs"
           >
-            {barcodeSearching ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+            {barcodeSearching ? <RefreshCw className="w-3.5 h-3.5 animate-spin !text-white" /> : <Search className="w-3.5 h-3.5 !text-white" />}
             Lookup Stock
           </button>
         </form>
@@ -655,11 +735,11 @@ export const PharmacyPage: React.FC = () => {
         )}
 
         {barcodeResult && (
-          <div className="mt-3 p-3 bg-slate-50 border border-cyan-200 rounded-xl flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="mt-3 p-3 bg-teal-50/50 border border-teal-200 rounded-xl flex flex-wrap items-center justify-between gap-4 text-xs">
             <div>
               <span className="text-slate-500">Match Found: </span>
               <strong className="text-slate-900 font-mono">{barcodeResult.code}</strong> —{' '}
-              <span className="text-cyan-700 font-bold">{barcodeResult.name}</span>
+              <span className="text-teal-800 font-bold">{barcodeResult.name}</span>
             </div>
             <div>
               <span className="text-slate-500">Category: </span>
@@ -671,44 +751,17 @@ export const PharmacyPage: React.FC = () => {
             </div>
             <div>
               <span className="text-slate-500">Available Stock: </span>
-              <span className="text-cyan-700 font-mono font-bold">{barcodeResult.available_stock} units</span>
+              <span className="text-teal-700 font-mono font-bold">{barcodeResult.available_stock} units</span>
             </div>
             {barcodeResult.batch && (
-              <div className="px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 border border-cyan-200 font-mono font-medium">
+              <div className="px-2 py-0.5 rounded bg-white text-teal-800 border border-teal-200 font-mono font-medium">
                 Batch: {barcodeResult.batch.batch_number} (Exp: {barcodeResult.batch.expiry_date})
               </div>
             )}
           </div>
         )}
       </div>
-
-      {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Formulary Items"
-          value={medicines.length.toString()}
-          icon={Pill}
-          subtitle="Active medicines & consumables"
-        />
-        <StatCard
-          title="Stock Batches"
-          value={medicines.reduce((acc, m) => acc + (m.batches?.length || 0), 0).toString()}
-          icon={ShoppingBag}
-          subtitle="FEFO tracked inventory"
-        />
-        <StatCard
-          title="Prescriptions Pending"
-          value={prescriptions.filter((p) => !p.is_dispensed).length.toString()}
-          icon={AlertTriangle}
-          subtitle="Awaiting pharmacy issue"
-        />
-        <StatCard
-          title="Reorder & Expiry Alerts"
-          value={((alertsData?.low_stock_items?.length || 0) + (alertsData?.expiring_batches?.length || 0) + (alertsData?.expired_batches?.length || 0)).toString()}
-          icon={ShieldAlert}
-          subtitle="Immediate attention required"
-        />
-      </div>
+      )}
 
       {/* Inner Tabs (Hidden for Pharmacist because all 9 sections are in the Horizontal Top Bar) */}
       {!isPharmacistTopNav && (
@@ -850,15 +903,211 @@ export const PharmacyPage: React.FC = () => {
         <PharmacyNABHSafetyPanel medicines={medicines} onRefreshMedicines={fetchData} />
       )}
       {activeTab === 'prescriptions' && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-          <DataTable
-            data={prescriptions}
-            columns={rxColumns}
-            loading={loading}
-            searchable={true}
-            searchPlaceholder="Search prescriptions by Rx code, patient name, or MRN..."
-            pageSize={10}
-          />
+        <div className="space-y-4">
+          {/* Inline Multi-Item Dispense Panel (Opens inside same tab — strictly filtered to Prescribed Medicine & Same-Salt Equivalents) */}
+          {showDispenseModal && selectedRx && (
+            <form
+              ref={dispensePanelRef}
+              onSubmit={handleDispense}
+              className="scroll-mt-36 bg-white border-2 border-teal-300 rounded-2xl p-5 shadow-sm space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-teal-100">
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Pill className="w-4 h-4 text-teal-600" />
+                    Dispense Prescription: <span className="font-mono text-teal-700">{selectedRx.prescription_number}</span>
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Patient: <strong className="text-slate-900">{selectedRx.patient_name}</strong> ({selectedRx.patient_mrn}) &bull; Doctor: <strong>Dr. {selectedRx.doctor_name}</strong>
+                    {selectedRx.diagnosis ? ` • Dx: ${selectedRx.diagnosis}` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDispenseModal(false);
+                    setSelectedRx(null);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+                >
+                  Close Panel
+                </button>
+              </div>
+
+              {dispenseError && <AlertBanner type="error" message={dispenseError} onClose={() => setDispenseError(null)} />}
+              {dispenseSuccess && <AlertBanner type="success" message={dispenseSuccess} />}
+
+              <div className="text-[11px] bg-teal-50/70 border border-teal-200 text-teal-900 rounded-xl px-3 py-2 flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-teal-600 shrink-0" />
+                <span>
+                  <strong>NABH Medication Safety Lock:</strong> Each prescribed row only shows <strong>unexpired, in-stock batches</strong> of the exact prescribed medicine or its <strong>same-salt generic equivalent</strong> (FEFO sorted). All checked items dispense together in one click.
+                </span>
+              </div>
+
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <tr>
+                      <th className="py-2.5 px-3 text-left w-8">Pick</th>
+                      <th className="py-2.5 px-3 text-left">Prescribed Medicine &amp; Regimen</th>
+                      <th className="py-2.5 px-3 text-left">Matching Stock Batch (Exact / Same Salt, FEFO)</th>
+                      <th className="py-2.5 px-3 text-right w-28">Qty</th>
+                      <th className="py-2.5 px-3 text-right w-24">Subtotal (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {dispenseLines.map((line, idx) => {
+                      const options = getMatchingBatchesForRxItem({
+                        medicine: line.medicineId,
+                        medicine_name: line.medicineName,
+                        generic_name: line.genericName,
+                      });
+                      const activeOpt = options.find((o) => o.batchId === line.batchId);
+                      const lineTotal = activeOpt ? activeOpt.unitPrice * (line.quantity || 0) : 0;
+
+                      return (
+                        <tr key={line.rxItemId} className={line.selected ? 'bg-teal-50/20' : 'opacity-60'}>
+                          <td className="py-2.5 px-3">
+                            <input
+                              type="checkbox"
+                              checked={line.selected}
+                              disabled={options.length === 0}
+                              onChange={(e) =>
+                                setDispenseLines((prev) =>
+                                  prev.map((l, i) => (i === idx ? { ...l, selected: e.target.checked } : l))
+                                )
+                              }
+                              className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-bold text-slate-900">{line.medicineName}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {line.genericName ? `${line.genericName} • ` : ''}
+                              {line.dosage} ({line.frequency}) &times; {line.durationDays}d &bull; Prescribed: <strong>{line.prescribedQty}</strong>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {options.length === 0 ? (
+                              <span className="inline-block px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-[11px]">
+                                Out of Stock — No usable batch for this medicine / salt
+                              </span>
+                            ) : (
+                              <select
+                                value={line.batchId}
+                                onChange={(e) => {
+                                  const picked = options.find((o) => o.batchId === e.target.value);
+                                  setDispenseLines((prev) =>
+                                    prev.map((l, i) =>
+                                      i === idx
+                                        ? {
+                                            ...l,
+                                            batchId: e.target.value,
+                                            medicineId: picked?.medicineId || l.medicineId,
+                                            quantity: picked ? Math.min(l.quantity, picked.availableQty) : l.quantity,
+                                          }
+                                        : l
+                                    )
+                                  );
+                                }}
+                                className="w-full min-w-[260px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-teal-500 font-mono"
+                              >
+                                {options.map((o) => (
+                                  <option key={o.batchId} value={o.batchId}>
+                                    {o.matchType === 'SAME_SALT' ? '[Alt Brand / Same Salt] ' : ''}
+                                    {o.brandName} • {o.batchNumber} (Exp: {o.expiryDate}) — Avail: {o.availableQty} [₹{o.unitPrice.toFixed(2)}]
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <input
+                              type="number"
+                              min={1}
+                              max={activeOpt?.availableQty || 9999}
+                              disabled={!line.selected || options.length === 0}
+                              value={line.quantity}
+                              onChange={(e) => {
+                                const val = Math.max(1, parseInt(e.target.value) || 1);
+                                const capped = activeOpt ? Math.min(val, activeOpt.availableQty) : val;
+                                setDispenseLines((prev) =>
+                                  prev.map((l, i) => (i === idx ? { ...l, quantity: capped } : l))
+                                );
+                              }}
+                              className="w-20 text-right bg-white border border-slate-200 rounded-xl px-2 py-1 text-xs font-bold text-slate-900 focus:outline-none focus:border-teal-500 disabled:bg-slate-100"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
+                            ₹{lineTotal.toFixed(2)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-3 pt-2">
+                <div className="flex-1 max-w-md">
+                  <Input
+                    label="Dispensing Notes (Optional)"
+                    placeholder="e.g. Verified prescription, counselled patient on dosage"
+                    value={dispenseNotes}
+                    onChange={(e) => setDispenseNotes(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                  <div className="text-right">
+                    <div className="text-[10px] uppercase font-bold text-slate-500">Estimated Total</div>
+                    <div className="text-base font-extrabold text-teal-800 font-mono">
+                      ₹
+                      {dispenseLines
+                        .reduce((sum, l) => {
+                          if (!l.selected) return sum;
+                          const opt = getMatchingBatchesForRxItem({
+                            medicine: l.medicineId,
+                            medicine_name: l.medicineName,
+                            generic_name: l.genericName,
+                          }).find((o) => o.batchId === l.batchId);
+                          return sum + (opt ? opt.unitPrice * (l.quantity || 0) : 0);
+                        }, 0)
+                        .toFixed(2)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDispenseModal(false);
+                      setSelectedRx(null);
+                    }}
+                    className="px-4 py-2 text-xs font-semibold rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingDispense || dispenseLines.filter((l) => l.selected && l.batchId).length === 0}
+                    className="px-4 py-2 text-xs font-bold rounded-xl bg-teal-600 hover:bg-teal-700 !text-white transition flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+                  >
+                    {submittingDispense ? <RefreshCw className="w-3.5 h-3.5 animate-spin !text-white" /> : <CheckCircle className="w-3.5 h-3.5 !text-white" />}
+                    Dispense Selected ({dispenseLines.filter((l) => l.selected && l.batchId).length}) &amp; Sync Invoice
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+            <DataTable
+              data={prescriptions}
+              columns={rxColumns}
+              loading={loading}
+              searchable={true}
+              searchPlaceholder="Search prescriptions by Rx code, patient name, or MRN..."
+              pageSize={10}
+            />
+          </div>
         </div>
       )}
 
@@ -986,7 +1235,76 @@ export const PharmacyPage: React.FC = () => {
       )}
 
       {activeTab === 'formulary' && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Pill className="w-4 h-4 text-teal-600" />
+                Drug Formulary &amp; Stock Catalogue ({medicines.length})
+              </h3>
+              <p className="text-xs text-slate-500">
+                Active hospital medicines, consumables, stock levels, and FEFO batches.
+              </p>
+            </div>
+            {!isReadOnlyRole && (
+              <button
+                type="button"
+                onClick={() => setShowCatalogueModal((prev) => !prev)}
+                className="px-3.5 py-2 text-xs font-bold rounded-xl bg-teal-600 hover:bg-teal-700 !text-white flex items-center gap-1.5 transition shadow-xs"
+              >
+                <Plus className="w-4 h-4 !text-white" />
+                {showCatalogueModal ? 'Close Item Form' : 'Add Formulary Item'}
+              </button>
+            )}
+          </div>
+
+          {/* Inline Row Form (Opens in same tab — no popup modal) */}
+          {showCatalogueModal && !isReadOnlyRole && (
+            <form
+              onSubmit={handleCreateCatalogueItem}
+              className="p-4 rounded-2xl bg-teal-50/40 border border-teal-200 space-y-3"
+            >
+              <h4 className="text-xs font-bold uppercase tracking-wider text-teal-900 flex items-center gap-1.5">
+                <Plus className="w-3.5 h-3.5 text-teal-700" />
+                New Formulary Item (Inline Entry)
+              </h4>
+              {catalogueError && <AlertBanner variant="error" title="Validation Error" message={catalogueError} />}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <Input label="Item Code" placeholder="e.g. MED-005" value={newMedCode} onChange={(e) => setNewMedCode(e.target.value)} required />
+                <Select
+                  label="Category"
+                  value={newMedCategory}
+                  onChange={(e) => setNewMedCategory(e.target.value)}
+                  options={[
+                    { value: 'MEDICINE', label: 'Medicine / Pharma' },
+                    { value: 'CONSUMABLE', label: 'Hospital Consumable' },
+                    { value: 'EQUIPMENT', label: 'Medical Device' },
+                  ]}
+                  required
+                />
+                <Input label="Brand Name" placeholder="e.g. Amoxiclav 625mg" value={newMedBrand} onChange={(e) => setNewMedBrand(e.target.value)} required />
+                <Input label="Generic / Salt Name" placeholder="e.g. Amoxicillin + Clavulanic" value={newMedGeneric} onChange={(e) => setNewMedGeneric(e.target.value)} required />
+                <Input label="Dosage Form" placeholder="TABLET, SYRUP, INJ" value={newMedDosage} onChange={(e) => setNewMedDosage(e.target.value)} required />
+                <Input label="Strength" placeholder="e.g. 625mg" value={newMedStrength} onChange={(e) => setNewMedStrength(e.target.value)} />
+                <Input label="Unit" placeholder="TAB, BOTTLE, STRIP" value={newMedUnit} onChange={(e) => setNewMedUnit(e.target.value)} required />
+                <div className="grid grid-cols-2 gap-2">
+                  <Input label="Purchase ₹" type="number" step="0.01" value={newMedPurchaseCost} onChange={(e) => setNewMedPurchaseCost(e.target.value)} required />
+                  <Input label="Selling ₹" type="number" step="0.01" value={newMedSellingPrice} onChange={(e) => setNewMedSellingPrice(e.target.value)} required />
+                </div>
+                <Input label="Min Stock Level" type="number" value={newMedMinStock} onChange={(e) => setNewMedMinStock(parseInt(e.target.value) || 10)} required />
+                <Input label="Max Stock Level" type="number" value={newMedMaxStock} onChange={(e) => setNewMedMaxStock(parseInt(e.target.value) || 100)} required />
+                <div className="sm:col-span-2 flex items-end justify-end gap-2">
+                  <button type="button" onClick={() => setShowCatalogueModal(false)} className="px-4 py-2 text-xs font-semibold rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition">
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={catalogueSubmitting} className="px-4 py-2 text-xs font-bold rounded-xl bg-teal-600 hover:bg-teal-700 !text-white transition shadow-xs">
+                    {catalogueSubmitting ? 'Saving...' : 'Save Formulary Item'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+
           <DataTable
             data={medicines}
             columns={medicineColumns}
@@ -1000,7 +1318,7 @@ export const PharmacyPage: React.FC = () => {
 
       {activeTab === 'returns' && (
         <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-xs">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <RotateCcw className="w-4 h-4 text-amber-600" />
@@ -1010,13 +1328,75 @@ export const PharmacyPage: React.FC = () => {
                 Only items passing strict clinical inspection are restocked. Damaged or opened stock is quarantined or safely destroyed.
               </p>
             </div>
-            <button
-              onClick={() => setShowReturnModal(true)}
-              className="px-3.5 py-2 rounded-xl bg-teal-600 !text-white font-bold text-xs flex items-center gap-1.5 hover:bg-teal-700 transition shadow-xs"
-            >
-              <Plus className="w-4 h-4 !text-white" /> Record New Return
-            </button>
+            {!isReadOnlyRole && (
+              <button
+                type="button"
+                onClick={() => setShowReturnModal((prev) => !prev)}
+                className="px-3.5 py-2 rounded-xl bg-teal-600 !text-white font-bold text-xs flex items-center gap-1.5 hover:bg-teal-700 transition shadow-xs"
+              >
+                <RotateCcw className="w-3.5 h-3.5 !text-white" />
+                {showReturnModal ? 'Close Return Form' : 'Patient Return'}
+              </button>
+            )}
           </div>
+
+          {/* Inline Row Form (Opens in same tab — no popup modal) */}
+          {showReturnModal && !isReadOnlyRole && (
+            <form
+              onSubmit={handleCreateReturn}
+              className="p-4 rounded-2xl bg-amber-50/50 border border-amber-200 space-y-3"
+            >
+              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+                <RotateCcw className="w-3.5 h-3.5 text-amber-700" />
+                Record Patient Medication Return (Inline Entry)
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <Input label="Patient Name / MRN" placeholder="e.g. Rajesh Kumar (MRN-1002)" value={returnPatientName} onChange={(e) => setReturnPatientName(e.target.value)} required />
+                <Select
+                  label="Returned Medicine"
+                  value={returnMedId}
+                  onChange={(e) => {
+                    setReturnMedId(e.target.value);
+                    const med = medicines.find((m) => m.id === e.target.value);
+                    if (med && med.batches?.length > 0) setReturnBatchId(med.batches[0].id);
+                  }}
+                  options={[{ value: '', label: '-- Select Item --' }, ...medicines.map((m) => ({ value: m.id, label: m.brand_name }))]}
+                  required
+                />
+                <Input label="Quantity Returned" type="number" value={returnQty} onChange={(e) => setReturnQty(parseInt(e.target.value) || 1)} min={1} required />
+                <Select
+                  label="Return Reason"
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  options={[
+                    { value: 'THERAPY_STOPPED', label: 'Therapy discontinued by doctor' },
+                    { value: 'ADVERSE_EFFECT', label: 'Adverse effect / Intolerance' },
+                    { value: 'EXCESS_DISPENSED', label: 'Excess quantity returned unopened' },
+                    { value: 'PATIENT_DISCHARGED', label: 'Early inpatient discharge' },
+                  ]}
+                  required
+                />
+                <Select
+                  label="Inspection Disposition"
+                  value={returnDisposition}
+                  onChange={(e) => setReturnDisposition(e.target.value as any)}
+                  options={[
+                    { value: 'RESTOCK', label: 'Approved for Restock (Unopened)' },
+                    { value: 'DISCARD', label: 'Quarantine & Discard (Opened)' },
+                  ]}
+                  required
+                />
+                <div className="flex items-end justify-end gap-2">
+                  <button type="button" onClick={() => setShowReturnModal(false)} className="px-4 py-2 text-xs font-semibold rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition">
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={returnSubmitting} className="px-4 py-2 text-xs font-bold rounded-xl bg-amber-600 hover:bg-amber-700 !text-white transition shadow-xs">
+                    {returnSubmitting ? 'Processing...' : 'Process Return'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700">
@@ -1155,348 +1535,6 @@ export const PharmacyPage: React.FC = () => {
         </div>
       )}
 
-      {/* Dispense Modal */}
-      {selectedRx && (
-        <Modal
-          isOpen={showDispenseModal}
-          onClose={() => setShowDispenseModal(false)}
-          title={`Dispense Prescription: ${selectedRx.prescription_number}`}
-          size="lg"
-        >
-          <form onSubmit={handleDispense} className="space-y-4">
-            {dispenseError && <AlertBanner variant="error" title="Dispensing Blocked" message={dispenseError} />}
-            {dispenseSuccess && <AlertBanner variant="success" title="Dispensed" message={dispenseSuccess} />}
-
-            <div className="p-3.5 bg-slate-950 border border-slate-800 rounded-xl text-xs space-y-1.5">
-              <div className="flex justify-between items-center">
-                <span className="text-slate-400">Patient:</span>
-                <span className="text-white font-bold">{selectedRx.patient_name} (MRN: {selectedRx.patient_mrn})</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-slate-400">Prescribing Doctor:</span>
-                <span className="text-slate-200">Dr. {selectedRx.doctor_name}</span>
-              </div>
-              {selectedRx.diagnosis && (
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-400">Clinical Diagnosis:</span>
-                  <span className="text-slate-300">{selectedRx.diagnosis}</span>
-                </div>
-              )}
-            </div>
-
-            {/* Prescribed Items Selection */}
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1.5">Select Prescribed Item:</label>
-              <div className="space-y-2">
-                {selectedRx.items?.map((item, idx) => (
-                  <div
-                    key={idx}
-                    onClick={() => {
-                      setSelectedItemIndex(idx);
-                      // find matching medicine batches
-                      const med = medicines.find(
-                        (m) =>
-                          m.id === item.medicine ||
-                          m.brand_name.toLowerCase() === item.medicine_name.toLowerCase()
-                      );
-                      if (med && med.batches?.length > 0) {
-                        const valid = med.batches.find((b) => !b.is_expired) || med.batches[0];
-                        setSelectedBatchId(valid.id);
-                      }
-                      setDispenseQty(item.total_quantity || 1);
-                    }}
-                    className={`p-3 rounded-xl border cursor-pointer transition text-xs flex items-center justify-between ${
-                      selectedItemIndex === idx
-                        ? 'bg-cyan-500/10 border-cyan-500/40 text-white'
-                        : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
-                    }`}
-                  >
-                    <div>
-                      <strong className="text-white">{item.medicine_name}</strong> — {item.dosage} ({item.frequency})
-                    </div>
-                    <div className="font-mono text-cyan-400 font-bold">Prescribed: {item.total_quantity}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Batch Selection with FEFO Order & Expiry Badge */}
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1.5">
-                Active Usable Batch (FEFO Sorted):
-              </label>
-              <select
-                value={selectedBatchId}
-                onChange={(e) => setSelectedBatchId(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400 font-mono"
-                required
-              >
-                <option value="">-- Choose Stock Batch --</option>
-                {medicines
-                  .flatMap((m) =>
-                    (m.batches || []).map((b) => {
-                      const isExp = b.is_expired || new Date(b.expiry_date) < new Date();
-                      return {
-                        id: b.id,
-                        label: `${m.brand_name} • Batch ${b.batch_number} (Exp: ${b.expiry_date}) — Avail: ${b.quantity_in_stock} units [₹${b.unit_selling_price}] ${isExp ? 'EXPIRED' : ''}`,
-                        isExpired: isExp,
-                      };
-                    })
-                  )
-                  .map((opt) => (
-                    <option key={opt.id} value={opt.id} disabled={opt.isExpired}>
-                      {opt.label}
-                    </option>
-                  ))}
-              </select>
-            </div>
-
-            <Input
-              label="Quantity to Dispense"
-              type="number"
-              value={dispenseQty}
-              onChange={(e) => setDispenseQty(parseInt(e.target.value) || 1)}
-              min={1}
-              required
-            />
-
-            <Input
-              label="Dispensing Notes"
-              placeholder="e.g. Verified prescription, instructed patient on post-meal administration"
-              value={dispenseNotes}
-              onChange={(e) => setDispenseNotes(e.target.value)}
-            />
-
-            <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setShowDispenseModal(false)}
-                className="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submittingDispense}
-                className="px-4 py-2 text-xs font-semibold rounded-xl bg-cyan-500 text-slate-950 font-bold hover:bg-cyan-400 transition flex items-center gap-1.5"
-              >
-                {submittingDispense ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
-                Confirm Dispensing & Sync Invoice
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {/* Catalogue Item Modal */}
-      <Modal
-        isOpen={showCatalogueModal}
-        onClose={() => setShowCatalogueModal(false)}
-        title="Add Medicine / Consumable to Formulary"
-        size="md"
-      >
-        <form onSubmit={handleCreateCatalogueItem} className="space-y-4">
-          {catalogueError && <AlertBanner variant="error" title="Validation Error" message={catalogueError} />}
-
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Item Code"
-              placeholder="e.g. MED-005 or CONS-012"
-              value={newMedCode}
-              onChange={(e) => setNewMedCode(e.target.value)}
-              required
-            />
-            <Select
-              label="Category"
-              value={newMedCategory}
-              onChange={(e) => setNewMedCategory(e.target.value)}
-              options={[
-                { value: 'MEDICINE', label: 'Medicine / Pharmaceutical' },
-                { value: 'CONSUMABLE', label: 'Hospital Consumable' },
-                { value: 'EQUIPMENT', label: 'Medical Equipment / Device' },
-              ]}
-              required
-            />
-          </div>
-
-          <Input
-            label="Brand Name"
-            placeholder="e.g. Amoxiclav 625mg or Sterile Surgical Gloves"
-            value={newMedBrand}
-            onChange={(e) => setNewMedBrand(e.target.value)}
-            required
-          />
-
-          <Input
-            label="Generic / Chemical Name"
-            placeholder="e.g. Amoxicillin + Clavulanic Acid"
-            value={newMedGeneric}
-            onChange={(e) => setNewMedGeneric(e.target.value)}
-            required
-          />
-
-          <div className="grid grid-cols-3 gap-3">
-            <Input
-              label="Dosage Form"
-              placeholder="e.g. TABLET, SYRUP"
-              value={newMedDosage}
-              onChange={(e) => setNewMedDosage(e.target.value)}
-              required
-            />
-            <Input
-              label="Strength"
-              placeholder="e.g. 625mg"
-              value={newMedStrength}
-              onChange={(e) => setNewMedStrength(e.target.value)}
-            />
-            <Input
-              label="Dispensing Unit"
-              placeholder="e.g. TAB, BOTTLE, PAIR"
-              value={newMedUnit}
-              onChange={(e) => setNewMedUnit(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Purchase Cost (₹)"
-              type="number"
-              step="0.01"
-              value={newMedPurchaseCost}
-              onChange={(e) => setNewMedPurchaseCost(e.target.value)}
-              required
-            />
-            <Input
-              label="Selling Price (₹)"
-              type="number"
-              step="0.01"
-              value={newMedSellingPrice}
-              onChange={(e) => setNewMedSellingPrice(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Min Stock Threshold"
-              type="number"
-              value={newMedMinStock}
-              onChange={(e) => setNewMedMinStock(parseInt(e.target.value) || 10)}
-              required
-            />
-            <Input
-              label="Max Stock Level"
-              type="number"
-              value={newMedMaxStock}
-              onChange={(e) => setNewMedMaxStock(parseInt(e.target.value) || 100)}
-              required
-            />
-          </div>
-
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
-            <button
-              type="button"
-              onClick={() => setShowCatalogueModal(false)}
-              className="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 transition"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={catalogueSubmitting}
-              className="px-4 py-2 text-xs font-semibold rounded-xl bg-cyan-500 text-slate-950 font-bold hover:bg-cyan-400 transition"
-            >
-              {catalogueSubmitting ? 'Creating...' : 'Create Catalogue Item'}
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Patient Return Modal */}
-      <Modal
-        isOpen={showReturnModal}
-        onClose={() => setShowReturnModal(false)}
-        title="Record Medication Return"
-        size="md"
-      >
-        <form onSubmit={handleCreateReturn} className="space-y-4">
-          <Input
-            label="Patient Name / MRN"
-            placeholder="e.g. Rajesh Kumar (MRN-1002)"
-            value={returnPatientName}
-            onChange={(e) => setReturnPatientName(e.target.value)}
-            required
-          />
-
-          <Select
-            label="Select Returned Medicine"
-            value={returnMedId}
-            onChange={(e) => {
-              setReturnMedId(e.target.value);
-              const med = medicines.find((m) => m.id === e.target.value);
-              if (med && med.batches?.length > 0) {
-                setReturnBatchId(med.batches[0].id);
-              }
-            }}
-            options={[
-              { value: '', label: '-- Select Item --' },
-              ...medicines.map((m) => ({ value: m.id, label: m.brand_name })),
-            ]}
-            required
-          />
-
-          <Input
-            label="Quantity Returned"
-            type="number"
-            value={returnQty}
-            onChange={(e) => setReturnQty(parseInt(e.target.value) || 1)}
-            min={1}
-            required
-          />
-
-          <Select
-            label="Return Reason"
-            value={returnReason}
-            onChange={(e) => setReturnReason(e.target.value)}
-            options={[
-              { value: 'THERAPY_STOPPED', label: 'Therapy discontinued by doctor' },
-              { value: 'ADVERSE_EFFECT', label: 'Adverse effect / Intolerance' },
-              { value: 'EXCESS_DISPENSED', label: 'Excess quantity returned unopened' },
-              { value: 'PATIENT_DISCHARGED', label: 'Early inpatient discharge' },
-            ]}
-            required
-          />
-
-          <Select
-            label="Inspection Disposition"
-            value={returnDisposition}
-            onChange={(e) => setReturnDisposition(e.target.value as any)}
-            options={[
-              { value: 'RESTOCK', label: 'Approved for Restock (Unopened & Uncompromised)' },
-              { value: 'DISCARD', label: 'Quarantine & Discard (Opened / Compromised)' },
-            ]}
-            required
-          />
-
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
-            <button
-              type="button"
-              onClick={() => setShowReturnModal(false)}
-              className="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 transition"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={returnSubmitting}
-              className="px-4 py-2 text-xs font-semibold rounded-xl bg-amber-500 text-slate-950 font-bold hover:bg-amber-400 transition"
-            >
-              {returnSubmitting ? 'Recording...' : 'Process Return'}
-            </button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 };
