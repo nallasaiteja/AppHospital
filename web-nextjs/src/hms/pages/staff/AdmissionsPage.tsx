@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bed as BedIcon,
   Building2,
@@ -56,6 +56,7 @@ import { StatCard } from '../../components/common/StatCard';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { PatientBillingQuickModal } from '../../components/common/PatientBillingQuickModal';
+import { IPDFinalBillPacketModal } from '../../components/billing/IPDFinalBillPacketModal';
 import { Select } from '../../components/common/Select';
 import { Input } from '../../components/common/Input';
 import { AlertBanner } from '../../components/common/AlertBanner';
@@ -140,6 +141,22 @@ export const AdmissionsPage: React.FC = () => {
   // Selected item states
   const [selectedAdmission, setSelectedAdmission] = useState<InpatientAdmission | null>(null);
   const [activeRunningBill, setActiveRunningBill] = useState<InpatientRunningBill | null>(null);
+  const [dischargeBillData, setDischargeBillData] = useState<any | null>(null);
+  const [dischargeBillLoading, setDischargeBillLoading] = useState(false);
+  const [finalBillInvoiceId, setFinalBillInvoiceId] = useState<string | null>(null);
+  const navigate = useNavigate();
+
+  // Auto-load live due amount & previous unpaid bills whenever Discharge Clearance or Finalize Discharge opens
+  useEffect(() => {
+    if ((showDischargeClearanceModal || showFinalizeDischargeModal) && selectedAdmission?.id) {
+      setDischargeBillLoading(true);
+      ipdService
+        .getRunningBill(selectedAdmission.id)
+        .then((res) => setDischargeBillData(res))
+        .catch(() => setDischargeBillData(null))
+        .finally(() => setDischargeBillLoading(false));
+    }
+  }, [showDischargeClearanceModal, showFinalizeDischargeModal, selectedAdmission?.id]);
 
   // Request Admission form
   const [reqPatientId, setReqPatientId] = useState('');
@@ -723,7 +740,29 @@ export const AdmissionsPage: React.FC = () => {
                   className="px-2.5 py-1 text-[11px] rounded-lg bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 font-bold transition flex items-center gap-1"
                 >
                   <CheckSquare className="w-3 h-3" />
-                  Clearance & Finalize
+                  Clearance &amp; Finalize
+                </button>
+              )}
+
+              {(a.status === 'AWAITING_DISCHARGE' || a.status === 'DISCHARGED') && (
+                <button
+                  onClick={async () => {
+                    try {
+                      const bill: any = await ipdService.getRunningBill(a.id);
+                      if (bill?.invoice_id) {
+                        setFinalBillInvoiceId(bill.invoice_id);
+                      } else {
+                        setQuickPatientBilling({ patientId: a.patient, name: a.patient_name, mrn: a.patient_mrn });
+                      }
+                    } catch {
+                      setQuickPatientBilling({ patientId: a.patient, name: a.patient_name, mrn: a.patient_mrn });
+                    }
+                  }}
+                  className="px-2 py-1 text-[11px] rounded-lg bg-teal-500/20 hover:bg-teal-500/30 text-teal-300 font-semibold transition flex items-center gap-1"
+                  title="View Final Discharge Bill & Pending Due Amount"
+                >
+                  <FileText className="w-3 h-3" />
+                  Final Bill / Due
                 </button>
               )}
             </>
@@ -2141,6 +2180,77 @@ export const AdmissionsPage: React.FC = () => {
         size="lg"
       >
         <div className="space-y-4">
+          {/* Live Discharge Due Amount & Final Bill Link Banner */}
+          <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+            Number(dischargeBillData?.total_patient_due || 0) > 0
+              ? 'bg-rose-950/40 border-rose-500/50 text-rose-100'
+              : 'bg-emerald-950/30 border-emerald-500/40 text-emerald-100'
+          }`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-bold flex items-center gap-1.5 text-sm">
+                <DollarSign className="w-4 h-4 text-amber-400" />
+                {dischargeBillLoading
+                  ? 'Checking Live Patient Due Amount...'
+                  : Number(dischargeBillData?.total_patient_due || 0) > 0
+                    ? `Pending Due While Discharging: ₹${Number(dischargeBillData?.total_patient_due || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                    : 'All Admission & Previous Dues Cleared (₹0.00)'}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {dischargeBillData?.invoice_id && (
+                  <button
+                    type="button"
+                    onClick={() => setFinalBillInvoiceId(dischargeBillData.invoice_id)}
+                    className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[11px] flex items-center gap-1"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    View Final Bill Packet
+                  </button>
+                )}
+                {Number(dischargeBillData?.total_patient_due || 0) > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDepositAmount(String(Math.ceil(Number(dischargeBillData?.net_balance_due || dischargeBillData?.total_patient_due || 0))));
+                        setShowDepositModal(true);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px]"
+                    >
+                      Collect Deposit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/staff/billing')}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px]"
+                    >
+                      Settle Due in Billing →
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+            {!dischargeBillLoading && dischargeBillData && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-white/10 text-[11px]">
+                <div>
+                  <span className="text-slate-400 block">Admission Bill</span>
+                  <strong className="font-mono text-white">₹{Number(dischargeBillData.invoice_total || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Paid / Deposit</span>
+                  <strong className="font-mono text-emerald-300">₹{Number(dischargeBillData.invoice_paid || dischargeBillData.admission_deposit_paid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Current Admission Due</span>
+                  <strong className="font-mono text-amber-300">₹{Number(dischargeBillData.net_balance_due || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Previous Unpaid Bills ({dischargeBillData.previous_pending_bills?.length || 0})</span>
+                  <strong className="font-mono text-rose-300">₹{Number(dischargeBillData.previous_pending_due || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="text-xs text-slate-300 bg-slate-950 p-3 rounded-xl border border-slate-800">
             Discharge requires all 4 hospital departments to record clearance before the bed is released and the patient is officially checked out.
           </div>
@@ -2287,6 +2397,45 @@ export const AdmissionsPage: React.FC = () => {
         size="md"
       >
         <form onSubmit={handleFinalizeDischarge} className="space-y-4">
+          {dischargeBillData && (
+            <div className={`p-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              Number(dischargeBillData.total_patient_due || 0) > 0
+                ? 'bg-rose-950/40 border-rose-500/50 text-rose-100'
+                : 'bg-emerald-950/30 border-emerald-500/40 text-emerald-100'
+            }`}>
+              <div>
+                <div className="font-bold">
+                  {Number(dischargeBillData.total_patient_due || 0) > 0
+                    ? `Total Due Amount: ₹${Number(dischargeBillData.total_patient_due || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                    : 'Discharge Bill Settled — ₹0.00 Due'}
+                </div>
+                <div className="text-[11px] opacity-80">
+                  Current Due: ₹{Number(dischargeBillData.net_balance_due || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} • Previous Unpaid: ₹{Number(dischargeBillData.previous_pending_due || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {dischargeBillData.invoice_id && (
+                  <button
+                    type="button"
+                    onClick={() => setFinalBillInvoiceId(dischargeBillData.invoice_id)}
+                    className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[11px]"
+                  >
+                    View Final Bill
+                  </button>
+                )}
+                {Number(dischargeBillData.total_patient_due || 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/staff/billing')}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px]"
+                  >
+                    Settle Due →
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           <Select
             label="Discharge Condition"
             value={dischargeCondition}
@@ -2353,6 +2502,12 @@ export const AdmissionsPage: React.FC = () => {
         fallbackName={quickPatientBilling?.name}
         fallbackMrn={quickPatientBilling?.mrn}
         contextLabel="IPD"
+      />
+
+      {/* Full Printable IPD Final Bill Packet Modal (with Current Due + Previous Pending Bills) */}
+      <IPDFinalBillPacketModal
+        invoiceId={finalBillInvoiceId}
+        onClose={() => setFinalBillInvoiceId(null)}
       />
     </div>
   );

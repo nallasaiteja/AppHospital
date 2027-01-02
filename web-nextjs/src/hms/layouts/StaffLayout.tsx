@@ -512,15 +512,15 @@ export const StaffLayout: React.FC = () => {
     title: 'Pharmacy Operations',
     translationKey: 'navigation.pharmacyOperations',
     items: [
-      { label: 'Prescription Dispensing', translationKey: 'navigation.pharmacyRx', path: '/staff/pharmacy?tab=prescriptions', icon: FileText },
-      { label: 'Retail & Counter Sales', translationKey: 'navigation.pharmacySales', path: '/staff/pharmacy?tab=sales', icon: TrendingUp },
-      { label: 'Purchase Stock In', translationKey: 'navigation.pharmacyPurchases', path: '/staff/pharmacy?tab=purchases', icon: ShoppingBag },
-      { label: 'IPD Ward Issues', translationKey: 'navigation.pharmacyIpd', path: '/staff/pharmacy?tab=ipd_issue', icon: Building2 },
-      { label: 'Drug Formulary & Stock', translationKey: 'navigation.pharmacyFormulary', path: '/staff/pharmacy?tab=formulary', icon: Pill },
-      { label: 'Stock & GST Reports', translationKey: 'navigation.pharmacyReports', path: '/staff/pharmacy?tab=reports', icon: FileSpreadsheet },
-      { label: 'Alerts & Smart Reorder', translationKey: 'navigation.pharmacyAlerts', path: '/staff/pharmacy?tab=alerts', icon: AlertOctagon },
-      { label: 'Patient Returns', translationKey: 'navigation.pharmacyReturns', path: '/staff/pharmacy?tab=returns', icon: ArrowRightLeft },
-      { label: 'LASA, Crash Carts & ADR', translationKey: 'navigation.pharmacyNabh', path: '/staff/pharmacy?tab=nabh_safety', icon: ShieldAlert },
+      { label: 'Prescriptions', translationKey: 'navigation.pharmacyRx', path: '/staff/pharmacy?tab=prescriptions', icon: FileText },
+      { label: 'Retail Sales', translationKey: 'navigation.pharmacySales', path: '/staff/pharmacy?tab=sales', icon: TrendingUp },
+      { label: 'Purchases', translationKey: 'navigation.pharmacyPurchases', path: '/staff/pharmacy?tab=purchases', icon: ShoppingBag },
+      { label: 'IPD Issues', translationKey: 'navigation.pharmacyIpd', path: '/staff/pharmacy?tab=ipd_issue', icon: Building2 },
+      { label: 'Formulary', translationKey: 'navigation.pharmacyFormulary', path: '/staff/pharmacy?tab=formulary', icon: Pill },
+      { label: 'GST Reports', translationKey: 'navigation.pharmacyReports', path: '/staff/pharmacy?tab=reports', icon: FileSpreadsheet },
+      { label: 'Alerts & Reorder', translationKey: 'navigation.pharmacyAlerts', path: '/staff/pharmacy?tab=alerts', icon: AlertOctagon },
+      { label: 'Returns', translationKey: 'navigation.pharmacyReturns', path: '/staff/pharmacy?tab=returns', icon: ArrowRightLeft },
+      { label: 'LASA & NABH', translationKey: 'navigation.pharmacyNabh', path: '/staff/pharmacy?tab=nabh_safety', icon: ShieldAlert },
     ],
   };
 
@@ -1256,11 +1256,13 @@ export const StaffLayout: React.FC = () => {
               </div>
             )}
 
-            {/* Shift Indicator (Extra-Large screens only so header items never overlap) */}
-            <div className="hidden xl:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] text-slate-700 shrink-0">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>{t('common.clinicalShift', 'Shift')}: <strong className="text-slate-900">{t('common.liveClinicalRoster', 'Live Clinical Roster')}</strong></span>
-            </div>
+            {/* Shift Indicator (Hidden in Top-Nav Layout so Calculator & Header tools never overlap) */}
+            {!isTopNavLayout && (
+              <div className="hidden 2xl:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] text-slate-700 shrink-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>{t('common.clinicalShift', 'Shift')}: <strong className="text-slate-900">{t('common.liveClinicalRoster', 'Live Clinical Roster')}</strong></span>
+              </div>
+            )}
           </div>
 
           {/* Right: Quick Calculator (Inventory & Receptionist), Language Selector, Notifications & Clinician Profile */}
@@ -1379,7 +1381,7 @@ export const StaffLayout: React.FC = () => {
             aria-label={role === 'PHARMACIST' ? 'Pharmacy Sections' : 'Inventory Sections'}
             className="bg-white/95 backdrop-blur-md border-b border-slate-200/90 sticky top-16 z-20 px-3 sm:px-6 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
           >
-            <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {visibleNavGroups.flatMap((group) => group.items).map((item) => {
                 const Icon = item.icon;
                 const currentFull = location.pathname + location.search;
@@ -1397,7 +1399,7 @@ export const StaffLayout: React.FC = () => {
                     key={item.path}
                     to={item.path}
                     className={clsx(
-                      'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all',
+                      'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold whitespace-nowrap shrink-0 transition-all',
                       isActive
                         ? 'bg-teal-600 !text-white shadow-sm shadow-teal-600/20'
                         : 'text-slate-600 hover:text-teal-800 hover:bg-teal-50/80 border border-transparent hover:border-teal-200/70'
